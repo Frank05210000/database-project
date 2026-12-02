@@ -1,12 +1,13 @@
 .basket-visualizer {
-  position: fixed;
-  bottom: 0;
-  left: 0;
+  position: relative;
   width: 100%;
   background: linear-gradient(to top, #FFE4B5, #FFF5E6);
-  border-top: 3px solid var(--color-border-orange);
-  padding: var(--spacing-lg) var(--spacing-md);
-  z-index: 100;
+  border: 2px solid var(--color-border-orange);
+  border-radius: var(--border-radius-medium);
+  padding: var(--spacing-md);
+  box-shadow: 0 2px 8px var(--color-shadow);
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .basket-visualizer__container {

@@ -1,4 +1,5 @@
 export { HomePage } from './HomePage';
+export { PetPage } from './PetPage';
 export { ProductDetail } from './ProductDetail';
 export { CartPage } from './CartPage';
 export { LoginPage } from './LoginPage';

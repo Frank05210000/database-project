@@ -12,7 +12,7 @@ import './ShopGrid.css';
 
 interface ShopGridProps {
   onProductClick?: (product: Product) => void;
-  /** 標題列上方的額外內容（例如優惠橫幅） */
+  /** 標題列下方的額外內容（例如優惠橫幅） */
   banner?: React.ReactNode;
 }
 
@@ -69,53 +69,60 @@ export const ShopGrid: React.FC<ShopGridProps> = ({ onProductClick, banner }) =>
   };
 
   return (
-    <>
-      <div className="shop-grid__top-space">
-        <div className="shop-grid__header">
-          <img src="/images/shop_item.webp" alt="Shop" className="shop-grid__icon" />
-        </div>
+    <section className="shop-grid">
+      <div className="shop-grid__header">
+        <h1 className="shop-grid__title">{t.shop.heading}</h1>
+        {!loading && !error && (
+          <span className="fw-muted shop-grid__count">
+            {products.length} {t.shop.resultCount}
+          </span>
+        )}
+      </div>
 
-        <div className="shop-grid__filters">
-          {FILTERS.map((category) => (
+      {banner}
+
+      <div className="shop-grid__filters" role="group" aria-label={t.shop.heading}>
+        {FILTERS.map((category) => {
+          const active = selectedCategory === category;
+          return (
             <button
               key={category}
-              className={`shop-grid__filter-btn ${selectedCategory === category ? 'shop-grid__filter-btn--active' : ''}`}
+              type="button"
+              aria-pressed={active}
+              className={`shop-grid__filter-chip${active ? ' shop-grid__filter-chip--active' : ''}`}
               onClick={() => setParam('category', category)}
-              title={t.product.categoryDescriptions[category]}
             >
               <img
                 src={`/images/${t.product.categories[category]}`}
-                alt={category}
-                style={{ width: '40px', height: '40px', objectFit: 'contain' }}
+                alt=""
+                aria-hidden="true"
+                className="shop-grid__filter-icon"
               />
-              {selectedCategory === category && (
-                <span className="shop-grid__filter-text">{t.product.categoryDescriptions[category]}</span>
-              )}
+              <span className="shop-grid__filter-label">{t.product.categoryDescriptions[category]}</span>
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
-      <div className="shop-grid">
-        {banner}
-        <div className="fw-toolbar">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setParam('q', keyword.trim());
-            }}
-          >
-            <input
-              className="fw-input"
-              type="search"
-              placeholder={t.shop.searchPlaceholder}
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
-            <button className="fw-btn" type="submit">
-              🔍 {t.shop.search}
-            </button>
-          </form>
+      <div className="fw-toolbar shop-grid__toolbar">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setParam('q', keyword.trim());
+          }}
+        >
+          <input
+            className="fw-input"
+            type="search"
+            placeholder={t.shop.searchPlaceholder}
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+          <button className="fw-btn" type="submit">
+            🔍 {t.shop.search}
+          </button>
+        </form>
+        <div className="shop-grid__selects">
           <select className="fw-select" value={storeId} onChange={(e) => setParam('store', e.target.value)}>
             <option value="">{t.shop.allStores}</option>
             {stores.map((s) => (
@@ -129,32 +136,27 @@ export const ShopGrid: React.FC<ShopGridProps> = ({ onProductClick, banner }) =>
             <option value="price_asc">{t.shop.sortPriceAsc}</option>
             <option value="price_desc">{t.shop.sortPriceDesc}</option>
           </select>
-          {!loading && !error && (
-            <span className="fw-muted">
-              {products.length} {t.shop.resultCount}
-            </span>
-          )}
-        </div>
-
-        {error && <div className="fw-error">{t.shop.loadFailed}：{error}</div>}
-
-        <div className="shop-grid__products">
-          {loading ? (
-            <div className="shop-grid__empty">
-              <p>{t.product.loading}</p>
-            </div>
-          ) : products.length > 0 ? (
-            products.map((product) => <ProductCard key={product.product_id} product={product} onClick={onProductClick} />)
-          ) : (
-            <div className="shop-grid__empty">
-              <p>{t.product.categoryDescriptions[selectedCategory] ?? ''}</p>
-              <p>{t.shop.empty}</p>
-            </div>
-          )}
         </div>
       </div>
 
-      <div className="shop-grid__footer"></div>
-    </>
+      {error && <div className="fw-error">{t.shop.loadFailed}：{error}</div>}
+
+      <div className="shop-grid__products">
+        {loading ? (
+          <div className="shop-grid__empty">
+            <p>{t.product.loading}</p>
+          </div>
+        ) : products.length > 0 ? (
+          products.map((product) => (
+            <ProductCard key={product.product_id} product={product} onClick={onProductClick} />
+          ))
+        ) : (
+          <div className="shop-grid__empty">
+            <p>{t.product.categoryDescriptions[selectedCategory] ?? ''}</p>
+            <p>{t.shop.empty}</p>
+          </div>
+        )}
+      </div>
+    </section>
   );
 };

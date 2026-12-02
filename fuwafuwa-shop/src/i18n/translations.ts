@@ -5,11 +5,18 @@ type CategoryKey = 'all' | 'food' | 'toy' | 'accessory' | 'care' | 'home' | 'fav
 export interface Translations {
   nav: {
     home: string;
+    shop: string;
+    petRoom: string;
     cart: string;
     title: string;
     stores: string;
     myOrders: string;
     login: string;
+    logout: string;
+    staffPortal: string;
+    adminPortal: string;
+    menuToggle: string;
+    accountMenu: string;
   };
 
   home: {
@@ -18,6 +25,9 @@ export interface Translations {
   };
 
   petRoom: {
+    title: string;
+    subtitle: string;
+    browseShop: string;
     interactions: {
       brush: string;
       play: string;
@@ -30,6 +40,10 @@ export interface Translations {
     categories: Record<CategoryKey, string>;
     categoryDescriptions: Record<CategoryKey, string>;
     addToCart: string;
+    buyNow: string;
+    favorite: string;
+    favorited: string;
+    goToCart: string;
     stock: string;
     outOfStock: string;
     quantity: string;
@@ -44,6 +58,7 @@ export interface Translations {
   };
 
   shop: {
+    heading: string;
     searchPlaceholder: string;
     search: string;
     allStores: string;
@@ -86,6 +101,8 @@ export interface Translations {
     total: string;
     appliedDiscounts: string;
     continueShopping: string;
+    proceedToCheckout: string;
+    summaryTitle: string;
   };
 
   checkout: {
@@ -164,17 +181,27 @@ export const translations: Record<Language, Translations> = {
   zh: {
     nav: {
       home: '首頁',
+      shop: '商品',
+      petRoom: '寵物小屋',
       cart: '購物車',
       title: 'FUWA FUWA 寵物商店',
       stores: '商店',
       myOrders: '我的訂單',
       login: '登入',
+      logout: '登出',
+      staffPortal: '工作人員後台',
+      adminPortal: '平台管理',
+      menuToggle: '切換導覽選單',
+      accountMenu: '帳號選單',
     },
     home: {
       shopTitle: '商店',
       activeDiscounts: '本日優惠',
     },
     petRoom: {
+      title: '寵物小屋',
+      subtitle: '點按鈕和牠互動，提升好感度 💖',
+      browseShop: '去逛逛商品 →',
       interactions: {
         brush: '梳毛',
         play: '玩耍',
@@ -201,6 +228,10 @@ export const translations: Record<Language, Translations> = {
         favorites: '我的最愛',
       },
       addToCart: '加入購物車',
+      buyNow: '立即購買',
+      favorite: '收藏',
+      favorited: '已收藏',
+      goToCart: '前往購物車 →',
       stock: '庫存',
       outOfStock: '已售完',
       quantity: '數量',
@@ -214,6 +245,7 @@ export const translations: Record<Language, Translations> = {
       pieces: '個',
     },
     shop: {
+      heading: '所有商品',
       searchPlaceholder: '搜尋商品名稱或說明…',
       search: '搜尋',
       allStores: '全部商店',
@@ -242,7 +274,7 @@ export const translations: Record<Language, Translations> = {
       empty: '購物車是空的',
       subtotal: '小計',
       checkout: '結帳',
-      remove: '刪除',
+      remove: '移除',
       items: '件商品',
       loginFirst: '請先登入才能使用購物車',
       customerOnly: '只有顧客帳號可以使用購物車',
@@ -254,6 +286,8 @@ export const translations: Record<Language, Translations> = {
       total: '總額',
       appliedDiscounts: '已套用的折扣',
       continueShopping: '繼續購物',
+      proceedToCheckout: '前往結帳',
+      summaryTitle: '訂單摘要',
     },
     checkout: {
       title: '訂單確認',
@@ -325,17 +359,27 @@ export const translations: Record<Language, Translations> = {
   en: {
     nav: {
       home: 'Home',
+      shop: 'Shop',
+      petRoom: 'Pet Room',
       cart: 'Cart',
       title: 'FUWA FUWA Pet Shop',
       stores: 'Stores',
       myOrders: 'My Orders',
       login: 'Login',
+      logout: 'Logout',
+      staffPortal: 'Staff Portal',
+      adminPortal: 'Admin Portal',
+      menuToggle: 'Toggle navigation menu',
+      accountMenu: 'Account menu',
     },
     home: {
       shopTitle: 'SHOP',
       activeDiscounts: "Today's deals",
     },
     petRoom: {
+      title: 'Pet Room',
+      subtitle: 'Click the buttons to interact with your pet and boost happiness 💖',
+      browseShop: 'Browse products →',
       interactions: {
         brush: 'Brush',
         play: 'Play',
@@ -362,6 +406,10 @@ export const translations: Record<Language, Translations> = {
         favorites: 'My Favorites',
       },
       addToCart: 'Add to Cart',
+      buyNow: 'Buy Now',
+      favorite: 'Favorite',
+      favorited: 'Favorited',
+      goToCart: 'Go to Cart →',
       stock: 'Stock',
       outOfStock: 'Out of Stock',
       quantity: 'Quantity',
@@ -375,6 +423,7 @@ export const translations: Record<Language, Translations> = {
       pieces: ' pcs',
     },
     shop: {
+      heading: 'All Products',
       searchPlaceholder: 'Search products…',
       search: 'Search',
       allStores: 'All stores',
@@ -415,6 +464,8 @@ export const translations: Record<Language, Translations> = {
       total: 'Total',
       appliedDiscounts: 'Applied discounts',
       continueShopping: 'Continue shopping',
+      proceedToCheckout: 'Checkout',
+      summaryTitle: 'Order Summary',
     },
     checkout: {
       title: 'Confirm Order',

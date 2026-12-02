@@ -1,10 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { SplitScreen } from '../components/Layout/SplitScreen';
-import { PetRoom } from '../components/Pet/PetRoom';
 import { ShopGrid } from '../components/Shop/ShopGrid';
 import { DISCOUNT_TYPE_LABEL } from '../api/client';
-import type { Discount, Product } from '../api/types';
+import type { Discount } from '../api/types';
 import { getActiveDiscounts } from '../services/discountService';
 import { useLanguage } from '../i18n';
 import './HomePage.css';
@@ -26,7 +23,6 @@ const DiscountBanner: React.FC<{ discounts: Discount[] }> = ({ discounts }) => {
 };
 
 export const HomePage: React.FC = () => {
-  const navigate = useNavigate();
   const [discounts, setDiscounts] = useState<Discount[]>([]);
 
   useEffect(() => {
@@ -35,17 +31,7 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="home-page">
-      <SplitScreen
-        topSection={<PetRoom />}
-        bottomSection={
-          <ShopGrid
-            banner={<DiscountBanner discounts={discounts} />}
-            onProductClick={(p: Product) => navigate(`/product/${p.product_id}`)}
-          />
-        }
-        topHeight="40%"
-      />
-      <div className="home-page__footer"></div>
+      <ShopGrid banner={<DiscountBanner discounts={discounts} />} />
     </div>
   );
 };

@@ -62,19 +62,24 @@ export const ProductDetail: React.FC = () => {
   if (!product) {
     return (
       <div className="product-detail">
-        <button className="product-detail__back-btn" onClick={() => navigate('/')}>
+        <button type="button" className="product-detail__back-btn" onClick={() => navigate('/')}>
           {t.product.back}
         </button>
-        <div className="fw-error" style={{ margin: 24 }}>{loadError ?? t.product.notFound}</div>
+        <div className="fw-error">{loadError ?? t.product.notFound}</div>
       </div>
     );
   }
 
+  const outOfStock = product.stock <= 0;
   const maxQty = Math.max(product.stock, 0);
   const badge = eventBadge(product.event_discount, language);
+  const categoryLabel =
+    t.product.categoryDescriptions[product.category as keyof typeof t.product.categoryDescriptions] ??
+    product.category;
   const setQty = (n: number) => setQuantity(Math.max(1, Math.min(maxQty || 1, Math.floor(n) || 1)));
 
-  const handleAddToCart = async () => {
+  const submitAdd = async (goToCartAfter: boolean) => {
+    if (outOfStock) return;
     if (!user) {
       navigate('/login', { state: { from: location.pathname } });
       return;
@@ -87,6 +92,10 @@ export const ProductDetail: React.FC = () => {
     setMessage(null);
     try {
       await addToCart(product.product_id, quantity);
+      if (goToCartAfter) {
+        navigate('/cart');
+        return;
+      }
       setMessage({ ok: true, text: `${product.name} × ${quantity} ${t.messages.addedToCart}` });
     } catch (e) {
       setMessage({ ok: false, text: errorMessage(e) || t.messages.addToCartFailed });
@@ -97,112 +106,155 @@ export const ProductDetail: React.FC = () => {
 
   return (
     <div className="product-detail">
-      <button className="product-detail__back-btn" onClick={() => navigate(-1)}>
+      <button type="button" className="product-detail__back-btn" onClick={() => navigate(-1)}>
         {t.product.back}
       </button>
 
-      <div className="product-detail__carousel">
-        <div className="product-detail__image-container">
-          <img
-            src={productImage(product)}
-            alt={product.name}
-            className="product-detail__image"
-            onError={imageFallback(product.category)}
-          />
+      {/* 主要資訊區：桌面兩欄（左圖右文），手機上下堆疊 */}
+      <div className="product-detail__main">
+        <div className="product-detail__media">
+          <div className="product-detail__image-container">
+            <img
+              src={productImage(product)}
+              alt={product.name}
+              className="product-detail__image"
+              onError={imageFallback(product.category)}
+            />
+          </div>
         </div>
-      </div>
 
-      <div className="product-detail__info">
-        <div className="product-detail__header">
+        <div className="product-detail__buy-panel">
+          {categoryLabel && <span className="product-detail__category-badge">{categoryLabel}</span>}
+
           <h1 className="product-detail__title">{product.name}</h1>
-          <span className="product-detail__category-badge">
-            {t.product.categoryDescriptions[product.category as keyof typeof t.product.categoryDescriptions] ??
-              product.category}
-          </span>
-        </div>
-        <p className="product-detail__price">{formatMoney(product.price)}</p>
-        {product.event_discount && (
-          <p style={{ marginTop: 6 }}>
-            <span className="fw-event-badge">{badge}</span>{' '}
-            <span>
-              {t.product.eventDiscount}：{product.event_discount.description}（{product.event_discount.start_date} ~{' '}
-              {product.event_discount.end_date}）
-            </span>
-          </p>
-        )}
-        <p style={{ marginTop: 6 }}>
-          {t.product.store}：<Link to={`/stores/${product.store_id}`}>{product.store_name}</Link>
-        </p>
-      </div>
 
-      <div className="product-detail__description">
-        <h2 className="product-detail__section-title">{t.product.description}</h2>
-        <p>{product.description}</p>
-        <div className="product-detail__stock">
-          {t.product.stock}: {product.stock > 0 ? `${product.stock}${t.product.pieces}` : t.product.outOfStock}
-        </div>
-        {product.stock > 0 && (
-          <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <span>{t.product.quantity}</span>
-            <div className="fw-qty">
-              <button type="button" onClick={() => setQty(quantity - 1)} disabled={quantity <= 1}>
-                −
-              </button>
-              <input
-                type="number"
-                min={1}
-                max={maxQty}
-                value={quantity}
-                onChange={(e) => setQty(Number(e.target.value))}
-              />
-              <button type="button" onClick={() => setQty(quantity + 1)} disabled={quantity >= maxQty}>
-                +
-              </button>
+          <p className="product-detail__store">
+            {t.product.store}：
+            <Link to={`/stores/${product.store_id}`} className="product-detail__store-link">
+              {product.store_name}
+            </Link>
+          </p>
+
+          <p className="product-detail__price">{formatMoney(product.price)}</p>
+
+          {product.event_discount && (
+            <div className="product-detail__event">
+              {badge && <span className="fw-event-badge">{badge}</span>}
+              <span>
+                {t.product.eventDiscount}：{product.event_discount.description}（{product.event_discount.start_date} ~{' '}
+                {product.event_discount.end_date}）
+              </span>
             </div>
-            <button className="fw-btn" onClick={handleAddToCart} disabled={adding}>
-              🛒 {t.product.addToCart}
+          )}
+
+          <div className={`product-detail__stock${outOfStock ? ' product-detail__stock--out' : ''}`}>
+            {t.product.stock}：{outOfStock ? t.product.outOfStock : `${product.stock}${t.product.pieces}`}
+          </div>
+
+          {!outOfStock && (
+            <div className="product-detail__qty-row">
+              <span className="product-detail__qty-label">{t.product.quantity}</span>
+              <div className="fw-qty">
+                <button
+                  type="button"
+                  onClick={() => setQty(quantity - 1)}
+                  disabled={quantity <= 1 || adding}
+                  aria-label="-"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  max={maxQty}
+                  value={quantity}
+                  onChange={(e) => setQty(Number(e.target.value))}
+                  aria-label={t.product.quantity}
+                />
+                <button
+                  type="button"
+                  onClick={() => setQty(quantity + 1)}
+                  disabled={quantity >= maxQty || adding}
+                  aria-label="+"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="product-detail__actions">
+            <button
+              type="button"
+              className="fw-btn product-detail__action-primary"
+              onClick={() => submitAdd(false)}
+              disabled={outOfStock || adding}
+            >
+              {outOfStock ? t.product.outOfStock : t.product.addToCart}
+            </button>
+
+            <button
+              type="button"
+              className="fw-btn fw-btn--ghost product-detail__action-secondary"
+              onClick={() => submitAdd(true)}
+              disabled={outOfStock || adding}
+            >
+              {outOfStock ? t.product.outOfStock : t.product.buyNow}
+            </button>
+
+            <button
+              type="button"
+              className={`product-detail__favorite-btn${isFavorited ? ' is-favorited' : ''}`}
+              aria-pressed={isFavorited}
+              onClick={() => setIsFavorited(toggleFavorite(product.product_id))}
+            >
+              {isFavorited ? `♥ ${t.product.favorited}` : `♡ ${t.product.favorite}`}
             </button>
           </div>
-        )}
-        {message && <div className={message.ok ? 'fw-success' : 'fw-error'}>{message.text}</div>}
+
+          {message && (
+            <div className={`${message.ok ? 'fw-success' : 'fw-error'} product-detail__feedback`}>
+              <span>{message.text}</span>
+              {message.ok && (
+                <Link to="/cart" className="product-detail__goto-cart">
+                  {t.product.goToCart}
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      {product.also_bought && product.also_bought.length > 0 && (
-        <div className="product-detail__description">
-          <h2 className="product-detail__section-title">{t.product.alsoBought}</h2>
-          <div className="fw-also-bought">
-            {product.also_bought.map((p) => (
-              <div key={p.product_id} className="fw-mini-card" onClick={() => navigate(`/product/${p.product_id}`)}>
-                <img src={productImage(p)} alt={p.name} onError={imageFallback(p.category)} />
-                <div>{p.name}</div>
-                <div style={{ color: 'var(--color-accent-red)', fontWeight: 700 }}>{formatMoney(p.price)}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* 商品說明 */}
+      <section className="product-detail__section">
+        <h2 className="product-detail__section-title">{t.product.description}</h2>
+        <p className="product-detail__description-text">{product.description}</p>
+      </section>
 
+      {/* 寵物反應預覽（精簡顯示在說明下方） */}
       <div className="product-detail__reaction">
         <ReactionPreview reactionType={reactionFor(product.category)} />
       </div>
 
-      <div className="product-detail__footer">
-        <button
-          className="product-detail__buy-btn"
-          onClick={handleAddToCart}
-          disabled={product.stock === 0 || adding}
-          title={t.product.addToCart}
-        >
-          <img src="/images/buy_button.webp" alt={t.product.addToCart} />
-        </button>
-        <button
-          className="product-detail__dog-heart"
-          onClick={() => setIsFavorited(toggleFavorite(product.product_id))}
-          aria-label="Add to favorites"
-        >
-          <img src={isFavorited ? '/images/dog_heart_press_2.webp' : '/images/dog_heart_press_1.webp'} alt="heart" />
-        </button>
-      </div>
+      {/* 買了這個商品的人也買了 */}
+      {product.also_bought && product.also_bought.length > 0 && (
+        <section className="product-detail__section">
+          <h2 className="product-detail__section-title">{t.product.alsoBought}</h2>
+          <div className="fw-also-bought">
+            {product.also_bought.map((p) => (
+              <Link
+                key={p.product_id}
+                to={`/product/${p.product_id}`}
+                className="fw-mini-card product-detail__mini-card"
+              >
+                <img src={productImage(p)} alt={p.name} onError={imageFallback(p.category)} />
+                <div className="product-detail__mini-name">{p.name}</div>
+                <div className="product-detail__mini-price">{formatMoney(p.price)}</div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

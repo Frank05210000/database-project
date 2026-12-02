@@ -1,5 +1,4 @@
 // Layout Components
-export { SplitScreen } from './Layout/SplitScreen';
 export { NavigationBar } from './Layout/NavigationBar';
 
 // Shop Components

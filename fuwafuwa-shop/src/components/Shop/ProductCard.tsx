@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import type { Product } from '../../api/types';
 import { formatMoney } from '../../api/client';
 import { useLanguage } from '../../i18n';
@@ -15,7 +16,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) =>
   const badge = eventBadge(product.event_discount, language);
 
   return (
-    <div className="product-card" onClick={() => onClick?.(product)}>
+    <Link
+      to={`/product/${product.product_id}`}
+      className="product-card"
+      onClick={onClick ? () => onClick(product) : undefined}
+    >
       <div className="product-card__image-container">
         {badge && (
           <span className="fw-event-badge product-card__event" title={product.event_discount?.description}>
@@ -38,13 +43,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onClick }) =>
           <div className="product-card__category-badge">
             <img
               src={categoryImage(product.category)}
-              alt={product.category ?? ''}
+              alt=""
+              aria-hidden="true"
               style={{ width: '100%', height: '100%', objectFit: 'contain' }}
             />
           </div>
         </div>
         {product.stock === 0 && <div className="product-card__soldout">{t.product.outOfStock}</div>}
       </div>
-    </div>
+    </Link>
   );
 };

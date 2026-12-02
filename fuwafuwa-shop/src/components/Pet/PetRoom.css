@@ -1,8 +1,9 @@
-/* 首頁上方的寵物小房間：一般區塊，隨頁面往下捲動就離開畫面（不固定） */
+/* 寵物小屋互動舞台：填滿外層容器高度 */
 .pet-room {
   position: relative;
   width: 100%;
-  height: clamp(200px, 28vw, 340px);
+  height: 100%;
+  min-height: 280px;
   overflow: hidden;
   background: #c8ded2;
 }
@@ -72,7 +73,7 @@
 
 .pet-room__pet img {
   display: block;
-  height: clamp(110px, 16vw, 170px);
+  height: clamp(130px, 20vw, 220px);
   width: auto;
   filter: drop-shadow(4px 4px 8px rgba(0, 0, 0, 0.2));
 }
@@ -107,8 +108,7 @@
 }
 
 @media (max-width: 640px) {
-  .pet-room { height: 190px; }
-  .pet-room__control-btn { width: 52px; padding: 4px 2px; font-size: 11px; }
-  .pet-room__control-btn img { width: 26px; height: 26px; }
-  .pet-room__pet img { height: 100px; }
+  .pet-room__control-btn { width: 54px; padding: 5px 3px; font-size: 11px; }
+  .pet-room__control-btn img { width: 28px; height: 28px; }
+  .pet-room__pet img { height: clamp(110px, 28vw, 150px); }
 }

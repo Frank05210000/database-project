@@ -55,7 +55,7 @@ const StoreDetailPage: React.FC = () => {
             <div className="shop-grid__products">
               {(store.products ?? []).length === 0 && <p>{t.shop.empty}</p>}
               {(store.products ?? []).map((p) => (
-                <ProductCard key={p.product_id} product={p} onClick={() => navigate(`/product/${p.product_id}`)} />
+                <ProductCard key={p.product_id} product={p} />
               ))}
             </div>
           </div>

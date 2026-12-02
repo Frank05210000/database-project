@@ -434,22 +434,3 @@
   height: 80px;
   object-fit: contain;
 }
-
-/* 導覽列文字連結 */
-.navigation-bar__link {
-  background: var(--color-bg-light-cream);
-  border: 2px solid var(--color-accent-orange);
-  border-radius: var(--border-radius-medium);
-  padding: 6px 12px;
-  margin-right: var(--spacing-sm);
-  font-size: 15px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-brown);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.navigation-bar__link:hover {
-  background: var(--color-accent-orange);
-  color: var(--color-white);
-}

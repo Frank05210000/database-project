@@ -1,0 +1,60 @@
+.pet-page {
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--spacing-lg) var(--spacing-md) var(--spacing-xl);
+  box-sizing: border-box;
+}
+
+.pet-page__header {
+  margin-bottom: var(--spacing-md);
+}
+
+.pet-page__title {
+  font-size: 28px;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-text-brown);
+  margin-bottom: 6px;
+}
+
+.pet-page__subtitle {
+  font-size: 15px;
+  color: var(--color-text-brown);
+  opacity: 0.85;
+}
+
+.pet-page__stage {
+  width: 100%;
+  height: clamp(320px, 50vw, 520px);
+  border-radius: var(--border-radius-large);
+  border: 3px solid var(--color-border-orange);
+  box-shadow: 0 6px 16px var(--color-shadow);
+  overflow: hidden;
+  background: #c8ded2;
+}
+
+.pet-page__actions {
+  margin-top: var(--spacing-lg);
+  display: flex;
+  justify-content: center;
+}
+
+.pet-page__shop-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 22px;
+  text-decoration: none;
+  font-size: 15px;
+}
+
+@media (max-width: 640px) {
+  .pet-page {
+    padding: var(--spacing-md) var(--spacing-sm) var(--spacing-lg);
+  }
+
+  .pet-page__title {
+    font-size: 22px;
+  }
+}
