@@ -242,11 +242,16 @@ def test_order_access_control(client):
 
 
 def test_staff_list_filters(client, db):
-    a = place_order(client, ALICE, ((1, 1),))["order_id"]
+    from datetime import datetime
+    from app.models import CartItem, User
+    from app.services import orders as order_svc
+    db.add(CartItem(user_id=ALICE, product_id=1, quantity=1))
+    db.commit()
+    a = order_svc.checkout(db, db.get(User, ALICE), "陳愛麗", "0912-345-678", "台北市",
+                           order_time=datetime(2026, 1, 15, 10, 0)).order_id
+    db.commit()
     b = place_order(client, BOB, ((2, 1),))["order_id"]
     advance(client, b, "processing")
-    db.execute(text("UPDATE orders SET order_time = '2026-01-15 10:00' WHERE order_id = :o"), {"o": a})
-    db.commit()
 
     def ids(**params):
         r = client.get("/api/orders/", params=params, headers=H(STAFF))

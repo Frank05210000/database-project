@@ -110,7 +110,7 @@
 \node[attr] (ret_st) at (18.60,1.25) {status};
 \node[attr] (ret_pa) at (18.60,0.50) {processed\_at};
 \node[attr] (ret_rj) at (18.60,-0.25) {reject\_reason};
-\node[der] (ret_rf) at (18.60,-1.00) {refund\_total};
+\node[attr] (ret_rf) at (18.60,-1.00) {refund\_total};
 \node[attr] (rt_q) at (22.60,4.80) {return\_qty};
 \node[attr] (rt_a) at (23.20,3.90) {refund\_amount};
 \node[key] (set_k) at (31.80,2.00) {\underline{setting\_key}};
@@ -211,7 +211,7 @@
 \draw[tot] (hist) -- node[card,pos=0.28]{N} (haslog);
 \draw[ln] (order) -- node[card,pos=0.27]{1} (req);
 \draw[tot] (ret) -- node[card,pos=0.27]{1} (req);
-\draw[tot] (ret) -- node[card,pos=0.21]{M} (rets);
+\draw[tot] (ret) -- node[card,pos=0.21]{1} (rets);
 \draw[ln] (item) -- node[card,pos=0.21]{N} (rets);
 \draw[ln] (user) -- node[card,pos=0.2]{1} (upd);
 \draw[tot] (hist) -- node[card,pos=0.37]{N} (upd);

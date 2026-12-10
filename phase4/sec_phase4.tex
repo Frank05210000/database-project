@@ -89,13 +89,13 @@ FROM orders o;
 \VerbatimInput[fontsize=\scriptsize,numbers=left,numbersep=4pt,firstline=133,lastline=139]{sql/01_schema.sql}
 
 \textbf{RETURN\_ITEM：}以 \at{(order_id, item_no)} 為主鍵，分別參照 \at{RETURN_REQUEST} 與 \at{ORDER_ITEM}。
-\VerbatimInput[fontsize=\scriptsize,numbers=left,numbersep=4pt,firstline=164,lastline=172]{sql/01_schema.sql}
+\VerbatimInput[fontsize=\scriptsize,numbers=left,numbersep=4pt,firstline=170,lastline=178]{sql/01_schema.sql}
 
 \textbf{檢視表 v\_orders：}需要訂單總額時查詢這個檢視表。
-\VerbatimInput[fontsize=\scriptsize,numbers=left,numbersep=4pt,firstline=191,lastline=195]{sql/01_schema.sql}
+\VerbatimInput[fontsize=\scriptsize,numbers=left,numbersep=4pt,firstline=197,lastline=201]{sql/01_schema.sql}
 
-\textbf{BR-13 trigger：}取代原本的 EXCLUDE 限制（\at{02_triggers.sql}）。新增或修改 \at{product_discount} 時，\at{product_discount_check} 先確認折扣是特殊活動折扣，再檢查同一商品已套用的其他特殊活動折扣期間是否重疊；修改 \at{discount} 的期間時，\at{discount_period_check} 對該折扣套用的每項商品重新檢查。檢查前以 \at{pg_advisory_xact_lock} 鎖住該商品，避免兩筆交易同時寫入而都通過檢查。實際被拒絕的例子見 4.8 節圖 \ref{fig:db8}。
-\VerbatimInput[fontsize=\scriptsize,numbers=left,numbersep=4pt,firstline=234,lastline=285]{sql/02_triggers.sql}
+\textbf{BR-13 trigger：}取代原本的 EXCLUDE 限制（\at{02_triggers.sql}）。新增或修改 \at{product_discount} 時，\at{product_discount_check} 先確認折扣是特殊活動折扣，再檢查同一商品已套用的其他特殊活動折扣期間是否重疊；修改 \at{discount} 的期間或重新啟用折扣時，\at{discount_period_check} 對該折扣套用的每項商品重新檢查；重疊檢查只考慮啟用中的折扣，已停用的折扣不會阻擋新的折扣。刪除 \at{product_discount} 時，延遲檢查的 constraint trigger \at{product_discount_keep_one} 確保仍存在的特殊活動折扣至少保留一項適用商品（BR-16、DMS-F-004）。檢查前以 \at{pg_advisory_xact_lock} 鎖住該商品，避免兩筆交易同時寫入而都通過檢查。實際被拒絕的例子見 4.8 節圖 \ref{fig:db8}。
+\VerbatimInput[fontsize=\scriptsize,numbers=left,numbersep=4pt,firstline=401,lastline=482]{sql/02_triggers.sql}
 
 % ================= Section 6 =================
 \clearpage
@@ -127,12 +127,12 @@ FROM orders o;
 
 \subsection{結論}
 
-本專題依 Phase 1 的需求分析、Phase 2 的 ER Model 與 Schema，在 PostgreSQL 上實作了 FUWA FUWA e-Shop 的資料庫與網站。資料庫以主鍵、外鍵、UNIQUE、CHECK 與 trigger 實作 26 條商業規則中與資料有關的限制，因此即使繞過網站直接操作資料庫，不合法的資料也會被拒絕。Phase 4 分析各資料表的函數相依並正規化，讓重複的資料只存一份，原本靠重複欄位實作的限制改由 trigger 檢查。
+本專題依 Phase 1 的需求分析、Phase 2 的 ER Model 與 Schema，在 PostgreSQL 上實作了 FUWA FUWA e-Shop 的資料庫與網站。資料庫以主鍵、外鍵、UNIQUE、CHECK 與 trigger 實作資料層的完整性限制，搭配後端單一交易與 JWT 權限檢查共同確保 26 條商業規則。Phase 4 分析各資料表的函數相依並正規化，讓重複的資料只存一份，原本靠重複欄位實作的限制改由 trigger 檢查。
 
 \subsection{未來工作}
 
 \begin{itemize}[itemsep=0.2em]
-  \item 各商店獨立管理權限：目前工作人員可以管理所有商店，未來可讓工作人員只管理自己所屬商店的商品、訂單與報表。
+  \item 跨店訂單拆單出貨：目前各商店工作人員已具備獨立管理權限，跨店訂單的狀態變更與跨店退貨審核由總部工作人員統一處理（BR-21）；未來可將跨店訂單依商店拆分子訂單，讓各商店各自出貨與審核退貨。
   \item 串接第三方金流與物流，實際完成付款與退款。
   \item 商品搜尋改用全文檢索，並加入推薦功能（PMS-F-008）。
 \end{itemize}

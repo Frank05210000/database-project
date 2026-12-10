@@ -1,5 +1,5 @@
 .pet-page {
-  max-width: 960px;
+  max-width: 640px;
   width: 100%;
   margin: 0 auto;
   padding: var(--spacing-lg) var(--spacing-md) var(--spacing-xl);
@@ -25,7 +25,7 @@
 
 .pet-page__stage {
   width: 100%;
-  height: clamp(320px, 50vw, 520px);
+  height: clamp(220px, 32vw, 340px);
   border-radius: var(--border-radius-large);
   border: 3px solid var(--color-border-orange);
   box-shadow: 0 6px 16px var(--color-shadow);

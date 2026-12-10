@@ -10,9 +10,10 @@ async def setup(page, base):
 
 async def run(d):
     P = d.page
-    await d.goto("/staff/reports", wait=2.0)
+    await d.goto("/staff", wait=1.0)
+    await d.sidebar("銷售報表", after=1.8)
     d.cap("各商店的日銷售報表：日期、商店、訂單數、銷售總額", "Daily sales per store: date, store, orders, total")
-    await d.wait(2.0)
+    await d.read(P.locator(".bo-card").first, 1.8)
     await d.scroll(520, after=1.5)
 
     d.cap("切換成週報、月報", "Switch to weekly and monthly reports")
@@ -23,5 +24,7 @@ async def run(d):
     d.cap("熱銷商品 Top 10：依銷售數量排名", "Top 10 best sellers by quantity sold")
     top = P.get_by_text("熱銷商品 Top 10").first
     await d.scroll_to(top, after=0.8)
-    await d.highlight(top.locator("xpath=ancestor::*[contains(@class,'bo-card')][1]"), sec=3.0)
+    card = top.locator("xpath=ancestor::*[contains(@class,'bo-card')][1]")
+    await d.highlight(card, sec=1.2)
+    await d.read(card, 2.0)
     d.end_cap()

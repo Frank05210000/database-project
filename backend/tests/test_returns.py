@@ -143,6 +143,64 @@ def test_db_trigger_blocks_second_request(db, client):
     request_return(client, oid, [(no[1], 1)])
     import pytest
     from sqlalchemy.exc import DBAPIError
+    from app.db import set_actor
+    set_actor(db, ALICE)
     with pytest.raises(DBAPIError):
         db.execute(text("INSERT INTO return_request (order_id, reason) VALUES (:o, 'again')"), {"o": oid})
     db.rollback()
+
+
+def test_refund_rounding_residual_and_zero_denominator(client, db):
+    """BR-26 退款四捨五入：最後一項吸收尾差（1001 兩項 50/50 全退 → 501+500）、不超過基數、分母為 0 回傳 0。"""
+    from decimal import Decimal
+    from types import SimpleNamespace
+    from app.models import CartItem, Product, User
+    from app.services import orders as svc
+
+    # 停用季節性折扣，稅率設 0.001，兩項各 500 元免運 → subtotal=1000, tax=1, 實付總額=1001, 實付運費=0
+    db.execute(text("UPDATE discount SET is_active = false WHERE discount_code <> 'SHP-0001'"))
+    db.execute(text("UPDATE system_setting SET setting_value = '0.001' WHERE setting_key = 'tax_rate'"))
+    p1 = Product(store_id=1, name="等價商品A", price=500, stock=10, is_listed=True)
+    p2 = Product(store_id=2, name="等價商品B", price=500, stock=10, is_listed=True)
+    db.add_all([p1, p2])
+    db.flush()
+    db.add_all([CartItem(user_id=ALICE, product_id=p1.product_id, quantity=1),
+                CartItem(user_id=ALICE, product_id=p2.product_id, quantity=1)])
+    db.commit()
+
+    alice, staff = db.get(User, ALICE), db.get(User, STAFF)
+    o = svc.checkout(db, alice, "陳愛麗", "0912", "台北")
+    assert int(o.total) == 1001 and svc.net_shipping(o) == 0
+    svc.advance_status(db, o, staff, "processing")
+    svc.advance_status(db, o, staff, "shipping")
+    db.commit()
+
+    rr = svc.create_return(db, o, "全退測試尾差", [(1, 1), (2, 1)], actor=alice)
+    svc.approve_return(db, rr, staff)
+    db.commit()
+    db.refresh(rr)
+    refunds = {ri.item_no: int(ri.refund_amount) for ri in rr.items}
+    assert refunds == {1: 501, 2: 500}
+    assert int(rr.refund_total) == 1001
+
+    # 分母為 0（全額活動折抵）時，各明細與總退款為 0，不發生除以零
+    zero_order = SimpleNamespace(
+        total=Decimal(0), shipping_fee=Decimal(0), status="shipping", discounts=[],
+        items=[SimpleNamespace(item_no=1, unit_price=Decimal(100), quantity=1, event_discount=Decimal(100))],
+    )
+    zero_rr = SimpleNamespace(items=[SimpleNamespace(item_no=1, return_qty=1)])
+    z_refunds, z_total, z_full = svc.compute_refund(zero_order, zero_rr)
+    assert z_refunds == {1: Decimal(0)} and z_total == Decimal(0) and z_full is True
+
+    # 部分退貨累積不超過可退基數（三項等額、基數 1 元，退兩項時第二項不超過剩餘 1 元）
+    cap_order = SimpleNamespace(
+        total=Decimal(1), shipping_fee=Decimal(0), status="shipping", discounts=[],
+        items=[
+            SimpleNamespace(item_no=1, unit_price=Decimal(100), quantity=1, event_discount=Decimal(0)),
+            SimpleNamespace(item_no=2, unit_price=Decimal(100), quantity=1, event_discount=Decimal(0)),
+            SimpleNamespace(item_no=3, unit_price=Decimal(100), quantity=1, event_discount=Decimal(0)),
+        ],
+    )
+    cap_rr = SimpleNamespace(items=[SimpleNamespace(item_no=1, return_qty=1), SimpleNamespace(item_no=2, return_qty=1)])
+    c_refunds, c_total, c_full = svc.compute_refund(cap_order, cap_rr)
+    assert c_total <= Decimal(1) and not c_full and sum(c_refunds.values()) == c_total

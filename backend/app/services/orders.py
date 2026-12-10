@@ -123,7 +123,8 @@ def advance_status(db: Session, order: Order, actor: User, new_status: str) -> O
     return order
 
 
-def create_return(db: Session, order: Order, reason: str, items: list[tuple[int, int]]) -> ReturnRequest:
+def create_return(db: Session, order: Order, reason: str, items: list[tuple[int, int]],
+                  actor: User | None = None) -> ReturnRequest:
     """顧客申請退貨；items 為 (item_no, return_qty)（BR-25、OMS-F-011）。"""
     lock_order(db, order)
     if order.status not in ("processing", "shipping", "closed"):
@@ -144,6 +145,7 @@ def create_return(db: Session, order: Order, reason: str, items: list[tuple[int,
             raise conflict("BR-25：退貨數量須為大於 0 的整數")
         if qty > by_no[item_no].quantity:
             raise conflict(f"BR-25：「{by_no[item_no].product_name}」退貨數量 {qty} 超過購買數量 {by_no[item_no].quantity}")
+    set_actor(db, actor.user_id if actor is not None else order.user_id)
     rr = ReturnRequest(order_id=order.order_id, reason=reason, status="pending")
     db.add(rr)
     db.flush()
@@ -164,20 +166,31 @@ def compute_refund(order: Order, rr: ReturnRequest) -> tuple[dict[int, Decimal],
     """BR-26 比例分攤退款。回傳 (各明細退款, 退款總額, 是否全部退貨)。
 
     每項退款 = (訂單總額 − 實付運費) × 該項退貨商品扣除特殊活動折扣後的金額 ÷ 全部商品扣除特殊活動折扣後的金額
-    部分數量退貨時，「該項退貨商品扣除特殊活動折扣後的金額」依退貨數量比例計算。
+    部分數量退貨時，「該項退貨商品扣除特殊活動折扣後的金額」依退貨數量比例計算；分母為 0 時退款為 0。
+    各明細依四捨五入至整數元，累積退款不得超過可退商品基數；全部退貨時由最後一項吸收尾差。
     運費不退；唯一例外是 processing 時全部退貨，運費一併退還（加在退款總額）。
     """
     ship = net_shipping(order)
-    base = Decimal(order.total) - ship
+    base = max(Decimal(0), Decimal(order.total) - ship)
     by_no = {it.item_no: it for it in order.items}
     all_net = sum((it.unit_price * it.quantity - it.event_discount for it in order.items), Decimal(0))
-    refunds: dict[int, Decimal] = {}
-    for ri in rr.items:
-        it = by_no[ri.item_no]
-        item_net = (it.unit_price * it.quantity - it.event_discount) * Decimal(ri.return_qty) / Decimal(it.quantity)
-        refunds[ri.item_no] = round_half_up(base * item_net / all_net) if all_net > 0 else Decimal(0)
-    returned = {ri.item_no: ri.return_qty for ri in rr.items}
+    sorted_items = sorted(rr.items, key=lambda ri: ri.item_no)
+    returned = {ri.item_no: ri.return_qty for ri in sorted_items}
     full = all(returned.get(it.item_no, 0) >= it.quantity for it in order.items)
+    refunds: dict[int, Decimal] = {}
+    allocated = Decimal(0)
+    for idx, ri in enumerate(sorted_items):
+        if all_net <= 0:
+            amt = Decimal(0)
+        elif full and idx == len(sorted_items) - 1:
+            amt = max(Decimal(0), base - allocated)
+        else:
+            it = by_no[ri.item_no]
+            item_net = (it.unit_price * it.quantity - it.event_discount) * Decimal(ri.return_qty) / Decimal(it.quantity)
+            raw = round_half_up(base * item_net / all_net)
+            amt = min(raw, max(Decimal(0), base - allocated))
+        refunds[ri.item_no] = amt
+        allocated += amt
     total = sum(refunds.values(), Decimal(0))
     if full and order.status == "processing":
         total += ship
@@ -194,9 +207,11 @@ def approve_return(db: Session, rr: ReturnRequest, actor: User) -> ReturnRequest
     order = rr.order
     refunds, total, full = compute_refund(order, rr)
     by_no = {it.item_no: it for it in order.items}
+    # 先將退貨申請更新為 approved 再寫入各明細 refund_amount，符合 R3 規則
+    rr.status, rr.processed_by, rr.processed_at, rr.refund_total = "approved", actor.user_id, tw_now(), total
+    db.flush()
     for ri in rr.items:
         ri.refund_amount = refunds[ri.item_no]
-    rr.status, rr.processed_by, rr.processed_at, rr.refund_total = "approved", actor.user_id, tw_now(), total
     db.flush()
     restock(db, [(by_no[ri.item_no].product_id, ri.return_qty) for ri in rr.items])
     if full:

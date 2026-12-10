@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFont
 V = Path(__file__).resolve().parents[1]
 ROOT = V.parents[1]
 TERM2PNG = ROOT / "phase4" / "tools" / "term2png.py"
-CONTAINER = "eshop-implementation-b6539e-db-1"
+CONTAINER = "project-db-1"
 FONT = Path.home() / "Library/Fonts/NotoSansTC-Medium.ttf"
 W, H = 1920, 1080
 OUT = V / "assets" / "evidence"

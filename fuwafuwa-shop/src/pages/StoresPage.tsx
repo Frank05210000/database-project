@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/client';
 import type { Store } from '../api/types';
 import { listStores } from '../services/storeService';
@@ -8,8 +8,7 @@ import { Stars } from '../components/Common/Stars';
 
 /** STS：商店一覽 */
 const StoresPage: React.FC = () => {
-  const navigate = useNavigate();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -27,25 +26,29 @@ const StoresPage: React.FC = () => {
       {loading && <p>{t.product.loading}</p>}
       {error && <div className="fw-error">{error}</div>}
       <div className="store-list">
-        {stores.map((s) => (
-          <div key={s.store_id} className="store-card" onClick={() => navigate(`/stores/${s.store_id}`)}>
-            <h3>{s.name}</h3>
-            <div>
-              <Stars value={s.avg_rating} />{' '}
-              <span className="fw-muted">
-                {s.avg_rating != null ? Number(s.avg_rating).toFixed(1) : '—'}（{s.review_count} {t.store.reviewCount}）
-              </span>
-            </div>
-            <div className="fw-muted">📍 {s.address}</div>
-            <div className="fw-muted">☎ {s.phone}</div>
-            <div className="fw-muted">
-              {s.product_count} {t.store.productCount}
-            </div>
-            <div style={{ marginTop: 'auto' }}>
-              <button className="fw-btn fw-btn--ghost">{t.store.viewStore} →</button>
-            </div>
-          </div>
-        ))}
+        {stores.map((s) => {
+          const ratingText = s.avg_rating != null ? Number(s.avg_rating).toFixed(1) : '—';
+          const reviewMeta =
+            language === 'en'
+              ? `${ratingText} (${s.review_count} ${t.store.reviewCount})`
+              : `${ratingText}（${s.review_count} ${t.store.reviewCount}）`;
+          return (
+            <Link key={s.store_id} to={`/?store=${s.store_id}`} className="store-card">
+              <h3>{s.name}</h3>
+              <div>
+                <Stars value={s.avg_rating} /> <span className="fw-muted">{reviewMeta}</span>
+              </div>
+              <div className="fw-muted">📍 {s.address}</div>
+              <div className="fw-muted">☎ {s.phone}</div>
+              <div className="fw-muted">
+                {s.product_count} {t.store.productCount}
+              </div>
+              <div className="store-card__cta-wrap">
+                <span className="fw-btn fw-btn--ghost store-card__cta">{t.store.viewStore} →</span>
+              </div>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

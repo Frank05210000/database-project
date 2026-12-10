@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { HomePage } from './pages/HomePage';
 import { PetPage } from './pages/PetPage';
 import { ProductDetail } from './pages/ProductDetail';
@@ -9,7 +9,6 @@ import OrderSuccessPage from './pages/OrderSuccessPage';
 import MyOrdersPage from './pages/MyOrdersPage';
 import OrderDetailPage from './pages/OrderDetailPage';
 import StoresPage from './pages/StoresPage';
-import StoreDetailPage from './pages/StoreDetailPage';
 import { NavigationBar } from './components/Layout/NavigationBar';
 import { LanguageProvider } from './i18n';
 import { AuthProvider } from './contexts/AuthContext';
@@ -20,6 +19,12 @@ import AdminApp from './pages/admin/AdminApp';
 import './assets/styles/globals.css';
 import './App.css';
 import './assets/styles/customer.css';
+
+/** 舊的 /stores/:id 連結導向商品頁並預選該商店 */
+function StoreRedirect() {
+  const { id } = useParams<{ id: string }>();
+  return <Navigate replace to={id ? `/?store=${encodeURIComponent(id)}` : '/'} />;
+}
 
 function AppContent() {
   const location = useLocation();
@@ -53,7 +58,7 @@ function AppContent() {
           <Route path="/my-orders" element={<MyOrdersPage />} />
           <Route path="/order/:orderId" element={<OrderDetailPage />} />
           <Route path="/stores" element={<StoresPage />} />
-          <Route path="/stores/:id" element={<StoreDetailPage />} />
+          <Route path="/stores/:id" element={<StoreRedirect />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </main>

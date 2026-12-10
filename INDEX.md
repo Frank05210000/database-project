@@ -19,6 +19,7 @@
 | Phase 4 正規化、查詢與系統展示 | [phase4/Team13_phase4.pdf](phase4/Team13_phase4.pdf) |
 | 期末簡報 | [final/slides/export/FUWA_FUWA_Final.pdf](final/slides/export/FUWA_FUWA_Final.pdf)、[.pptx](final/slides/export/FUWA_FUWA_Final.pptx)、[HTML 版](final/slides/index.html) |
 | 期末 Demo 影片 | [final/slides/video/FUWA_FUWA_Final_Demo.mp4](final/slides/video/FUWA_FUWA_Final_Demo.mp4) |
+| 期末報告 Final Report | [final/report/Team13_Final_Report.pdf](final/report/Team13_Final_Report.pdf)（原始檔 `final/report/report.tex`；附錄壓縮檔由 `final/report/make_appendix.sh` 產生） |
 | 課程要求 | [參考範例/requirements.md](參考範例/requirements.md) |
 
 ## 各資料夾內容

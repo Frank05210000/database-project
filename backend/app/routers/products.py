@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_optional_user, require_staff, staff_store_id
-from app.models import OrderItem, Product, Store, User
+from app.models import Discount, OrderItem, Product, ProductDiscount, Store, User
 from app.schemas_w1 import product_out, products_out
 from app.clock import tw_now, tw_today  # noqa: F401
 
@@ -125,6 +125,10 @@ def update_product(product_id: int, body: ProductIn, db: Session = Depends(get_d
     p = get_product_or_404(db, product_id)
     check_product_store(db, _, p.store_id, body.store_id)
     ensure_store(db, body.store_id)
+    if body.store_id != p.store_id and db.scalar(
+        select(OrderItem.order_id).where(OrderItem.product_id == product_id).limit(1)
+    ) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "BR-20：商品已有訂單紀錄，不可變更所屬商店")
     for k, v in body.model_dump().items():
         setattr(p, k, v)
     db.commit()
@@ -143,6 +147,24 @@ def delete_product(product_id: int, db: Session = Depends(get_db), _: User = Dep
         db.commit()
         return {"deleted": False, "unlisted": True,
                 "detail": "BR-20：商品已有訂單紀錄，無法刪除，已改為下架"}
+    sole_code = db.scalar(
+        select(ProductDiscount.discount_code)
+        .join(Discount, Discount.discount_code == ProductDiscount.discount_code)
+        .where(ProductDiscount.product_id == product_id, Discount.discount_type == "special_event")
+        .where(
+            select(func.count())
+            .select_from(ProductDiscount)
+            .where(ProductDiscount.discount_code == Discount.discount_code)
+            .correlate(Discount)
+            .scalar_subquery() == 1
+        )
+        .limit(1)
+    )
+    if sole_code is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"BR-16：此商品是特殊活動折扣 {sole_code} 唯一的適用商品，請先修改或刪除該折扣",
+        )
     db.delete(p)
     db.commit()
     return {"deleted": True, "unlisted": False}

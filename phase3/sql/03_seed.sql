@@ -1,6 +1,7 @@
 -- FUWA FUWA e-Shop：初始資料（DBS-F-002、BR-22）
--- 示範帳號密碼：admin/admin123、staff/staff123、manager/staff123、alice|bob|carol/customer123
--- 歷史訂單由後端 app/seed_orders.py 透過結帳流程產生（金額才會和 BR-09～BR-12 一致）。
+-- 示範帳號密碼：admin/admin123、staff/staff123、manager/staff123、alice|bob|carol/customer123、
+--   staff_xinyi|staff_gongyi|staff_zuoying/staff123（分屬信義、公益、左營店）
+-- 歷史訂單等示範交易資料在 04_demo_data.sql（由 backend/scripts/gen_demo_data.py 依結帳與金額計算服務產生）。
 
 -- ---------- 系統參數（BR-22） ----------
 INSERT INTO system_setting (setting_key, setting_value, description) VALUES

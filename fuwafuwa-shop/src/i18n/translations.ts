@@ -82,6 +82,7 @@ export interface Translations {
     phone: string;
     email: string;
     viewStore: string;
+    showAllStores: string;
   };
 
   cart: {
@@ -267,7 +268,8 @@ export const translations: Record<Language, Translations> = {
       address: '地址',
       phone: '電話',
       email: 'Email',
-      viewStore: '查看商店',
+      viewStore: '看這間店的商品',
+      showAllStores: '查看全部商店商品',
     },
     cart: {
       title: '購物車',
@@ -445,7 +447,8 @@ export const translations: Record<Language, Translations> = {
       address: 'Address',
       phone: 'Phone',
       email: 'Email',
-      viewStore: 'View store',
+      viewStore: 'Shop this store',
+      showAllStores: 'Show all stores',
     },
     cart: {
       title: 'Shopping Cart',

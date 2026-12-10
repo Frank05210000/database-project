@@ -1,4 +1,4 @@
-系統由三個 Docker 容器組成：PostgreSQL 16 資料庫、FastAPI 後端（Python，JWT 登入、SQLAlchemy 存取資料庫）與 React + Vite 前端。資料庫第一次啟動時，會依檔名順序自動執行 \at{db/init/} 中的四個 SQL 檔（即 Appendix 的 SQL）。
+系統由三個 Docker 容器組成：PostgreSQL 16 資料庫、FastAPI 後端（Python，JWT 登入、SQLAlchemy 存取資料庫）與 React + Vite 前端。資料庫第一次啟動時，會依檔名順序自動執行專案目錄 \at{db/init/} 中的四個 SQL 檔。本階段繳交的 SQL 為 \at{phase3/sql/}（即 4.6、4.7 節與 Appendix 的內容）；\at{db/init/} 為後續開發持續修改的版本，與 \at{phase3/sql/} 不完全相同，但兩者匯入的示範資料（使用者、商品、訂單、狀態歷程、退貨與購物車）內容相同。
 
 \textbf{安裝需求。}安裝 Docker Desktop 即可，不需要另外安裝 PostgreSQL、Python 或 Node.js。
 
@@ -19,14 +19,15 @@ PostgreSQL & \texttt{localhost:5433}，帳號、密碼、資料庫名稱皆為 \
 \end{xltabular}
 \endgroup
 
-\textbf{示範帳號。}\at{03_seed.sql} 建立了以下帳號，登入後依角色進入不同的介面：
+\textbf{示範帳號。}\at{03_seed.sql} 建立了以下 9 個帳號，登入後依角色進入不同的介面：
 
 \begingroup\small
 \begin{xltabular}{\linewidth}{|>{\raggedright\arraybackslash}p{2cm}|>{\raggedright\arraybackslash}p{2.4cm}|>{\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}X|}
 \caption{示範帳號}\\
 \hline\rowcolor{headgray}\textbf{帳號} & \textbf{密碼} & \textbf{角色} & \textbf{進入的介面}\\\hline\endhead
 \texttt{admin} & \texttt{admin123} & 平台管理員 & 平台管理介面（\texttt{/admin}）\\\hline
-\texttt{staff} & \texttt{staff123} & 工作人員 & 工作人員管理介面（\texttt{/staff}）\\\hline
+\texttt{staff} & \texttt{staff123} & 工作人員（總部） & 工作人員管理介面（\texttt{/staff}）\\\hline
+\texttt{staff\_xinyi}、\texttt{staff\_gongyi}、\texttt{staff\_zuoying} & \texttt{staff123} & 工作人員（分別隸屬台北信義、台中公益、高雄左營店） & 工作人員管理介面，僅能處理所屬商店的資料（BR-21）\\\hline
 \texttt{manager} & \texttt{staff123} & 工作人員、平台管理員 & 兩個介面都能進入，頁首可切換\\\hline
 \texttt{alice}、\texttt{bob} & \texttt{customer123} & 顧客 & 顧客購物介面\\\hline
 \texttt{carol} & \texttt{customer123} & 顧客（已停用） & 無法登入，用來示範停用帳號\\\hline

@@ -21,7 +21,7 @@ T = [
  ("system_setting", [("setting_key",15),("setting_value",6),("description",31)], 2, "稅率、基本運費"),
 ]
 def fmt(b):
-    return f"{b/1024/1024:,.2f} MB" if b >= 1024*1024 else f"{b/1024:,.1f} KB"
+    return f"{b/1024/1024:,.2f} MiB" if b >= 1024*1024 else f"{b/1024:,.1f} KiB"
 tot = 0
 rows = []
 for n, cols, r, basis in T:

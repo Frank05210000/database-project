@@ -350,6 +350,8 @@
   border-radius: var(--border-radius-medium);
   padding: var(--spacing-md);
   cursor: pointer;
+  color: inherit;
+  text-decoration: none;
   transition: transform 0.2s, box-shadow 0.2s;
   display: flex;
   flex-direction: column;
@@ -359,6 +361,25 @@
 .store-card:hover {
   transform: translateY(-3px);
   box-shadow: 0 6px 14px var(--color-shadow);
+}
+
+.store-card:focus-visible {
+  outline: 3px solid var(--color-accent-orange);
+  outline-offset: 2px;
+}
+
+.store-card__cta-wrap {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.store-card__cta {
+  display: inline-block;
+}
+
+.store-card:hover .store-card__cta {
+  background: var(--color-accent-orange);
+  color: var(--color-white);
 }
 
 .store-card h3 {

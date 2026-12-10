@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { Product, Store } from '../../api/types';
-import { errorMessage } from '../../api/client';
+import { errorMessage, formatDateTime } from '../../api/client';
 import { CATEGORIES, Category } from '../../types';
 import { useLanguage } from '../../i18n';
 import { listProducts, ProductSort } from '../../services/productService';
-import { listStores } from '../../services/storeService';
+import { getStore, listStores } from '../../services/storeService';
 import { readFavorites } from '../../utils/favorites';
+import { Stars } from '../Common/Stars';
 import { ProductCard } from './ProductCard';
 import './ShopGrid.css';
 
@@ -21,7 +22,7 @@ const FILTERS: CategoryFilter[] = ['all', ...CATEGORIES, 'favorites'];
 
 /** 商品列表：關鍵字搜尋（US-01）、分類、商店、排序全部交給後端 GET /api/products */
 export const ShopGrid: React.FC<ShopGridProps> = ({ onProductClick, banner }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const storeId = params.get('store') ?? '';
@@ -31,6 +32,8 @@ export const ShopGrid: React.FC<ShopGridProps> = ({ onProductClick, banner }) =>
   const [keyword, setKeyword] = useState(q);
   const [products, setProducts] = useState<Product[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
+  const [activeStore, setActiveStore] = useState<Store | null>(null);
+  const [reviewsOpen, setReviewsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,6 +42,28 @@ export const ShopGrid: React.FC<ShopGridProps> = ({ onProductClick, banner }) =>
   useEffect(() => {
     listStores().then(setStores).catch(() => setStores([]));
   }, []);
+
+  // 當 URL 有 store 篩選時載入該商店資訊與評價；失敗時靜默不顯示卡片
+  useEffect(() => {
+    setReviewsOpen(false);
+    const id = Number(storeId);
+    if (!storeId || !Number.isInteger(id) || id <= 0) {
+      setActiveStore(null);
+      return;
+    }
+    let cancelled = false;
+    setActiveStore(null);
+    getStore(id)
+      .then((s) => {
+        if (!cancelled) setActiveStore(s);
+      })
+      .catch(() => {
+        if (!cancelled) setActiveStore(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [storeId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +93,15 @@ export const ShopGrid: React.FC<ShopGridProps> = ({ onProductClick, banner }) =>
     setParams(next, { replace: true });
   };
 
+  const storeReviews = activeStore?.reviews ?? [];
+  const storeReviewTotal = activeStore ? activeStore.reviews?.length ?? activeStore.review_count : 0;
+  const storeRatingText =
+    activeStore?.avg_rating != null ? Number(activeStore.avg_rating).toFixed(1) : '—';
+  const reviewsToggleLabel =
+    language === 'en'
+      ? `${t.store.reviews} (${storeReviewTotal}) ${reviewsOpen ? '▴' : '▾'}`
+      : `${t.store.reviews}（${storeReviewTotal}）${reviewsOpen ? '▴' : '▾'}`;
+
   return (
     <section className="shop-grid">
       <div className="shop-grid__header">
@@ -80,6 +114,67 @@ export const ShopGrid: React.FC<ShopGridProps> = ({ onProductClick, banner }) =>
       </div>
 
       {banner}
+
+      {activeStore && (
+        <div className="shop-grid__store-card">
+          <div className="shop-grid__store-top">
+            <div className="shop-grid__store-title-group">
+              <h2 className="shop-grid__store-name">🏪 {activeStore.name}</h2>
+              <div className="shop-grid__store-rating">
+                <Stars value={activeStore.avg_rating} />
+                <strong>{storeRatingText}</strong>
+                <span className="fw-muted">
+                  ({activeStore.review_count} {t.store.reviewCount})
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="shop-grid__store-clear"
+              onClick={() => setParam('store', '')}
+            >
+              ✕ {t.store.showAllStores}
+            </button>
+          </div>
+
+          <div className="shop-grid__store-meta">
+            <span>📍 {activeStore.address}</span>
+            <span>☎ {activeStore.phone}</span>
+          </div>
+
+          <div className="shop-grid__store-reviews-wrap">
+            <button
+              type="button"
+              className="shop-grid__reviews-toggle"
+              aria-expanded={reviewsOpen}
+              onClick={() => setReviewsOpen((prev) => !prev)}
+            >
+              {reviewsToggleLabel}
+            </button>
+
+            {reviewsOpen && (
+              <div className="shop-grid__reviews-panel">
+                {storeReviews.length === 0 ? (
+                  <p className="fw-muted">{t.store.noReviews}</p>
+                ) : (
+                  <ul className="shop-grid__reviews-list">
+                    {storeReviews.map((r) => (
+                      <li key={r.order_id} className="shop-grid__review-item">
+                        <div className="shop-grid__review-head">
+                          <strong>{r.customer_name}</strong>
+                          <Stars value={r.rating} />
+                          <span className="fw-muted">{formatDateTime(r.reviewed_at)}</span>
+                        </div>
+                        {r.comment && <p className="shop-grid__review-comment">{r.comment}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="shop-grid__filters" role="group" aria-label={t.shop.heading}>
         {FILTERS.map((category) => {

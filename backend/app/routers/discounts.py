@@ -103,6 +103,7 @@ def validate_discount_rules(
     free_qty: int | None,
     product_ids: list[int] | None,
     exclude_code: str | None = None,
+    is_active: bool = True,
 ) -> list[Product]:
     if discount_type not in ("shipping", "seasonal", "special_event"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "折扣類型無效")
@@ -160,25 +161,27 @@ def validate_discount_rules(
                 raise HTTPException(status.HTTP_404_NOT_FOUND, f"PMS：找不到商品 ID {pid}")
             matched_products.append(existing[pid])
 
-        # Overlap check for special_event (BR-13, DMS-F-008)
-        for prod in matched_products:
-            conflict_stmt = (
-                select(ProductDiscount)
-                .join(Discount, Discount.discount_code == ProductDiscount.discount_code)
-                .where(
-                    ProductDiscount.product_id == prod.product_id,
-                    Discount.start_date <= end_date,
-                    Discount.end_date >= start_date,
+        # Overlap check for special_event (BR-13, DMS-F-008): only active discounts conflict
+        if is_active:
+            for prod in matched_products:
+                conflict_stmt = (
+                    select(ProductDiscount)
+                    .join(Discount, Discount.discount_code == ProductDiscount.discount_code)
+                    .where(
+                        ProductDiscount.product_id == prod.product_id,
+                        Discount.is_active.is_(True),
+                        Discount.start_date <= end_date,
+                        Discount.end_date >= start_date,
+                    )
                 )
-            )
-            if exclude_code is not None:
-                conflict_stmt = conflict_stmt.where(ProductDiscount.discount_code != exclude_code)
-            conflict = db.scalars(conflict_stmt).first()
-            if conflict is not None:
-                raise HTTPException(
-                    status.HTTP_409_CONFLICT,
-                    f"BR-13：商品「{prod.name}」在該期間已有特殊活動折扣 {conflict.discount_code}，期間不得重疊",
-                )
+                if exclude_code is not None:
+                    conflict_stmt = conflict_stmt.where(ProductDiscount.discount_code != exclude_code)
+                conflict = db.scalars(conflict_stmt).first()
+                if conflict is not None:
+                    raise HTTPException(
+                        status.HTTP_409_CONFLICT,
+                        f"BR-13：商品「{prod.name}」在該期間已有特殊活動折扣 {conflict.discount_code}，期間不得重疊",
+                    )
 
     return matched_products
 
@@ -247,6 +250,7 @@ def create_discount(
         buy_qty=body.buy_qty,
         free_qty=body.free_qty,
         product_ids=pids,
+        is_active=body.is_active,
     )
 
     prefix_map = {
@@ -345,6 +349,7 @@ def update_discount(
         free_qty=merged_free,
         product_ids=merged_pids if discount.discount_type == "special_event" else None,
         exclude_code=code,
+        is_active=merged_active,
     )
 
     discount.description = merged_desc

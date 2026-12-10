@@ -119,6 +119,8 @@ def test_return_qty_over_purchase_rejected_by_trigger(db):
     db.commit()
     with pytest.raises(HTTPException, match="BR-25"):
         svc.create_return(db, order, "x", [(1, 5)])
+    from app.db import set_actor
+    set_actor(db, order.user_id)
     db.execute(text("INSERT INTO return_request (order_id, reason) VALUES (:o, 'x')"), {"o": order.order_id})
     with pytest.raises(DBAPIError, match="BR-25"):
         db.execute(text("INSERT INTO return_item (order_id, item_no, return_qty) VALUES (:o, 1, 5)"), {"o": order.order_id})
@@ -135,6 +137,8 @@ def test_return_item_of_another_order_rejected(db):
     o2 = svc.checkout(db, alice, "a", "b", "c")   # 這張有第 2 項
     svc.advance_status(db, o1, staff, "processing")
     db.commit()
+    from app.db import set_actor
+    set_actor(db, o1.user_id)
     db.execute(text("INSERT INTO return_request (order_id, reason) VALUES (:o, 'x')"), {"o": o1.order_id})
     with pytest.raises(DBAPIError, match="return_item_order_id_item_no_fkey"):
         db.execute(text("INSERT INTO return_item (order_id, item_no, return_qty) VALUES (:o, 2, 1)"), {"o": o1.order_id})

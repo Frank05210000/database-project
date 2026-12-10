@@ -98,8 +98,8 @@ def test_multistore_order_split_and_rounding(client, staff_h, db):
     order_net = net1 + net2
 
     share1 = int(round_half_up(Decimal(order.total) * net1 / order_net))
-    share2 = int(round_half_up(Decimal(order.total) * net2 / order_net))
-    assert abs(share1 + share2 - int(order.total)) <= 1
+    share2 = int(order.total) - share1
+    assert share1 + share2 == int(order.total)
 
     r = client.get(
         "/api/reports/sales?period=day&date_from=2026-11-22&date_to=2026-11-22",
@@ -120,7 +120,7 @@ def test_multistore_order_split_and_rounding(client, staff_h, db):
     assert row_s2["order_count"] == 1
     assert row_s2["sales_total"] == share2
 
-    assert abs(row_s1["sales_total"] + row_s2["sales_total"] - int(order.total)) <= 1
+    assert row_s1["sales_total"] + row_s2["sales_total"] == int(order.total)
 
     # 驗證指定 store_id 篩選
     r_filtered = client.get(
@@ -149,7 +149,7 @@ def test_partial_return_subtracts_from_correct_store(client, staff_h, db):
     net2 = it2.unit_price * it2.quantity - it2.event_discount
     order_net = net1 + net2
     init_share1 = int(round_half_up(Decimal(order.total) * net1 / order_net))
-    init_share2 = int(round_half_up(Decimal(order.total) * net2 / order_net))
+    init_share2 = int(order.total) - init_share1
 
     # 推進至 processing 並申請退貨 Store 1 的商品 1
     order_svc.advance_status(db, order, staff, "processing")
@@ -274,7 +274,8 @@ def test_top_products_and_summary(client, staff_h, db):
     staff = db.get(User, 2)
     order_svc.advance_status(db, order1, staff, "processing")
     db.commit()
-    order_svc.create_return(db, order1, "測試退貨申請", [(1, 1)])
+    rr = order_svc.create_return(db, order1, "測試退貨申請", [(1, 1)])
+    rr.requested_at = datetime(2026, 11, 22, 12)
     db.commit()
 
     # 查 top-products
@@ -323,3 +324,51 @@ def test_top_products_and_summary(client, staff_h, db):
     assert summary["orders_by_status"]["received"] == 1
     assert summary["pending_returns"] == 1
     assert summary["sales_total"] > 0
+
+
+def test_multistore_sales_allocation_residual_and_zero_net(client, staff_h, db):
+    """BR-23 跨店分攤：最後一間店吸收尾差（1001 兩店 50/50 → 501+500），API 與 V1 檢視表一致，分母 0 為 0。"""
+    from pathlib import Path
+    from types import SimpleNamespace
+    from sqlalchemy import text
+    from app.routers.reports import allocate_order_shares
+
+    db.execute(text("UPDATE discount SET is_active = false WHERE discount_code <> 'SHP-0001'"))
+    db.execute(text("UPDATE system_setting SET setting_value = '0.001' WHERE setting_key = 'tax_rate'"))
+    p1 = Product(store_id=1, name="分攤商品A", price=500, stock=10, is_listed=True)
+    p2 = Product(store_id=2, name="分攤商品B", price=500, stock=10, is_listed=True)
+    db.add_all([p1, p2])
+    db.flush()
+    _cart(db, 4, [(p1.product_id, 1), (p2.product_id, 1)])
+    order = order_svc.checkout(db, db.get(User, 4), "陳愛麗", "0912", "台北",
+                               order_time=datetime(2026, 11, 22, 12))
+    db.commit()
+    assert int(order.total) == 1001
+
+    rows = client.get(
+        "/api/reports/sales?period=day&date_from=2026-11-22&date_to=2026-11-22",
+        headers=staff_h,
+    ).json()
+    by_store = {r["store_id"]: r["sales_total"] for r in rows}
+    assert by_store == {1: 501, 2: 500}
+
+    summary = client.get(
+        "/api/reports/summary?date_from=2026-11-22&date_to=2026-11-22",
+        headers=staff_h,
+    ).json()
+    assert summary["sales_total"] == 1001
+
+    # 驗證 phase4/sql_q/v1_store_daily_sales.sql 檢視表分攤結果完全一致
+    v1_sql = (Path(__file__).resolve().parents[2] / "phase4" / "sql_q" / "v1_store_daily_sales.sql").read_text()
+    create_view_sql = v1_sql.split(";")[0] + ";"
+    db.execute(text(create_view_sql))
+    v1_rows = db.execute(text("SELECT store_id, sales_total FROM v_store_daily_sales ORDER BY store_id")).all()
+    assert [(sid, int(tot)) for sid, tot in v1_rows] == [(1, 501), (2, 500)]
+
+    # 分母為 0 時回傳各店 0
+    zero_order = SimpleNamespace(
+        total=Decimal(0),
+        items=[SimpleNamespace(unit_price=Decimal(100), quantity=1, event_discount=Decimal(100),
+                               product=SimpleNamespace(store_id=1))],
+    )
+    assert allocate_order_shares(zero_order) == {1: Decimal(0)}

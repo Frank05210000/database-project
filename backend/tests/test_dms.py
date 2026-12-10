@@ -8,8 +8,9 @@ from app.services import orders as order_svc
 from tests.conftest import login
 
 
-def test_public_active_discounts(client):
+def test_public_active_discounts(client, monkeypatch):
     """GET /active 是公開端點，無須登入即可取得今日有效的折扣。"""
+    monkeypatch.setattr("app.routers.discounts.tw_today", lambda: date(2026, 11, 22))
     r = client.get("/api/discounts/active")
     assert r.status_code == 200
     data = r.json()
@@ -411,3 +412,79 @@ def test_put_update_dates_and_product_ids_with_overlap_checks(client, staff_h, d
     )
     assert r_change_prod.status_code == 200
     assert [p["product_id"] for p in r_change_prod.json()["products"]] == [1]
+
+
+def test_disabled_special_event_does_not_block_and_reactivate_checks_overlap(client, staff_h, db):
+    """停用的特殊活動折扣不阻擋重疊；重新啟用時若與啟用中折扣重疊須被 API 與 trigger 拒絕（BR-13）。"""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    assert client.put("/api/discounts/EVT-0001", headers=staff_h, json={"is_active": False}).status_code == 200
+    r_new = client.post(
+        "/api/discounts/",
+        headers=staff_h,
+        json={
+            "discount_type": "special_event",
+            "description": "跳台替代活動",
+            "start_date": "2026-11-15",
+            "end_date": "2026-12-15",
+            "rate": 0.15,
+            "product_ids": [9],
+        },
+    )
+    assert r_new.status_code == 201, r_new.text
+    new_code = r_new.json()["discount_code"]
+
+    r_react = client.put("/api/discounts/EVT-0001", headers=staff_h, json={"is_active": True})
+    assert r_react.status_code == 409 and "BR-13" in r_react.json()["detail"]
+
+    with pytest.raises(DBAPIError, match="BR-13"):
+        db.execute(text("UPDATE discount SET is_active = true WHERE discount_code = 'EVT-0001'"))
+        db.commit()
+    db.rollback()
+
+    assert client.put(f"/api/discounts/{new_code}", headers=staff_h, json={"is_active": False}).status_code == 200
+    assert client.put("/api/discounts/EVT-0001", headers=staff_h, json={"is_active": True}).status_code == 200
+
+
+def test_special_event_must_keep_at_least_one_product(client, staff_h, db):
+    """特殊活動折扣至少須保留一項商品：刪除唯一適用商品或直接刪 product_discount 都會被拒絕（BR-16）。"""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    with pytest.raises(DBAPIError, match="BR-16"):
+        db.execute(text("DELETE FROM product_discount WHERE discount_code = 'EVT-0001'"))
+        db.commit()
+    db.rollback()
+
+    # 刪除未使用的特殊活動折扣本身，連帶刪 product_discount 不會被擋
+    db.execute(text("DELETE FROM discount WHERE discount_code = 'EVT-0001'"))
+    db.commit()
+
+    # 透過 API 刪除特殊活動折扣的唯一商品應回 409，加入第二項商品後才可刪除
+    p = client.post(
+        "/api/products/",
+        headers=staff_h,
+        json={"store_id": 1, "name": "單一折扣測試商品", "price": 200, "stock": 5},
+    ).json()
+    pid = p["product_id"]
+    d = client.post(
+        "/api/discounts/",
+        headers=staff_h,
+        json={
+            "discount_type": "special_event",
+            "description": "單一商品活動",
+            "start_date": "2030-05-01",
+            "end_date": "2030-05-31",
+            "rate": 0.1,
+            "product_ids": [pid],
+        },
+    ).json()
+    code = d["discount_code"]
+    r_del = client.delete(f"/api/products/{pid}", headers=staff_h)
+    assert r_del.status_code == 409
+    assert "BR-16" in r_del.json()["detail"] and code in r_del.json()["detail"]
+
+    assert client.put(f"/api/discounts/{code}", headers=staff_h, json={"product_ids": [pid, 2]}).status_code == 200
+    r_ok = client.delete(f"/api/products/{pid}", headers=staff_h)
+    assert r_ok.status_code == 200 and r_ok.json()["deleted"] is True

@@ -21,13 +21,13 @@ T = [
  ("system_setting", [("setting_key",15),("setting_value",6),("description",31)], 2, "稅率、基本運費"),
 ]
 def fmt(b):
-    return f"{b/1024/1024:,.2f} MB" if b >= 1024*1024 else f"{b/1024:,.1f} KB"
+    return f"{b/1024/1024:,.2f} MiB" if b >= 1024*1024 else f"{b/1024:,.1f} KiB"
 tot = 0
 rows = []
 for n, cols, r, basis in T:
     L = sum(c for _, c in cols); s = L * r; tot += s
     rows.append(f"\\at{{{n}}} & {L} & {r:,} & {fmt(s)} & {basis}\\\\\\hline")
-open("size_table.tex","w").write("\n".join(rows) + f"\n\\multicolumn{{3}}{{|r|}}{{\\textbf{{合計}}}} & \\textbf{{{fmt(tot)}}} & 一年資料量\\\\\\hline\n")
+open("size_table.tex","w").write(("\n".join(rows)).replace(r"\at{order_status_history}", r"\texttt{order\_status\_\allowbreak history}") + f"\n\\multicolumn{{3}}{{|r|}}{{\\textbf{{合計}}}} & \\textbf{{{fmt(tot)}}} & 一年資料量\\\\\\hline\n")
 print(open("size_table.tex").read())
 
 # ---- 4.4 節：預期操作、頻率與系統負擔（格式同範例：系統負擔 = 頻率 × 表格資料量，worst case）----
@@ -77,5 +77,5 @@ for t, op, f, kind in OPS:
         out.append(f"\\at{{{t}}} & {op} & {f:,} & don't care & {f:,} Insert\\\\\\hline")
     else:
         out.append(f"\\at{{{t}}} & {op} & {f:,} & {r:,} & {f*r:,} {kind}\\\\\\hline")
-open("freq_table.tex","w").write("\n".join(out) + "\n")
+open("freq_table.tex","w").write(("\n".join(out) + "\n").replace(r"\at{order_status_history}", r"\texttt{order\_status\_\allowbreak history}").replace(r"\at{product_discount}", r"\texttt{product\_\allowbreak discount}"))   # 表名太長，允許換行
 print(open("freq_table.tex").read()[:600])

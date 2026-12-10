@@ -4,7 +4,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import check_order_store, get_current_user, require_customer, require_staff, staff_store_id, store_order_ids
+from app.deps import (check_order_store, check_return_manage_store, get_current_user, require_customer,
+                      require_staff, staff_store_id, store_order_ids)
 from app.models import Order, ReturnRequest, User
 from app.schemas_w2 import RejectIn, ReturnIn, return_json
 from app.services import orders as svc
@@ -36,7 +37,7 @@ def create(body: ReturnIn, user: User = Depends(require_customer), db: Session =
     reason = body.reason.strip()
     if not reason:
         raise HTTPException(422, "OMS-F-011：請填寫退貨原因")
-    rr = svc.create_return(db, order, reason, [(i.item_no, i.return_qty) for i in body.items])
+    rr = svc.create_return(db, order, reason, [(i.item_no, i.return_qty) for i in body.items], actor=user)
     db.commit()
     return fresh(db, rr.return_id)
 
@@ -66,16 +67,17 @@ def list_returns(status: str | None = None, _: User = Depends(require_staff), db
 @router.get("/{return_id}")
 def get_return(return_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     rr = load_return(db, return_id)
-    check_order_store(db, user, rr.order_id)
     if rr.order.user_id != user.user_id and not user.has_role("staff"):
         raise HTTPException(403, "BR-21：只能查看自己的退貨申請")
+    if rr.order.user_id != user.user_id:
+        check_order_store(db, user, rr.order_id)
     return return_json(db, rr)
 
 
 @router.post("/{return_id}/approve")
 def approve(return_id: int, user: User = Depends(require_staff), db: Session = Depends(get_db)):
     rr = load_return(db, return_id)
-    check_order_store(db, user, rr.order_id)
+    check_return_manage_store(db, user, rr.order_id)
     svc.approve_return(db, rr, user)
     db.commit()
     return fresh(db, return_id)
@@ -84,7 +86,7 @@ def approve(return_id: int, user: User = Depends(require_staff), db: Session = D
 @router.post("/{return_id}/reject")
 def reject(return_id: int, body: RejectIn, user: User = Depends(require_staff), db: Session = Depends(get_db)):
     rr = load_return(db, return_id)
-    check_order_store(db, user, rr.order_id)
+    check_return_manage_store(db, user, rr.order_id)
     svc.reject_return(db, rr, user, body.reject_reason)
     db.commit()
     return fresh(db, return_id)

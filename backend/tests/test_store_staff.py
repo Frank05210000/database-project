@@ -119,13 +119,21 @@ def test_store_staff_product_scope(client, xinyi_h):
     assert client.delete(f"/api/products/{pid}", headers=xinyi_h).status_code == 200
 
 
-def test_order_list_detail_and_status_scope(client, xinyi_h, staff_h, demo_data):
+def test_order_list_detail_and_status_scope(client, xinyi_h, staff_h, db, demo_data):
     r = client.get("/api/orders/", headers=xinyi_h)
     assert r.status_code == 200, r.text
     assert {o["order_id"] for o in r.json()} == {1, 4, 7, 9, 11, 12, 13}
     assert len(client.get("/api/orders/", headers=staff_h).json()) == 13
-    # 跨店訂單包含信義商品，店員可看完整訂單
+    # 跨店訂單包含信義商品，店員可看完整訂單，但不可變更狀態（僅總部可操作）
     assert client.get("/api/orders/11", headers=xinyi_h).status_code == 200
+    r_cross = client.post("/api/orders/11/status", headers=xinyi_h, json={"status": "shipping"})
+    assert r_cross.status_code == 403 and "BR-21" in r_cross.json()["detail"]
+    db.execute(text("SELECT set_config('app.user_id', '7', true)"))
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text("UPDATE orders SET status = 'shipping' WHERE order_id = 11"))
+    db.rollback()
+    assert client.post("/api/orders/11/status", headers=staff_h,
+                       json={"status": "shipping"}).status_code == 200
     assert client.get("/api/orders/2", headers=xinyi_h).status_code == 404
     assert client.post("/api/orders/2/status", headers=xinyi_h,
                        json={"status": "processing"}).status_code == 404
@@ -147,6 +155,78 @@ def test_return_scope(client, xinyi_h, staff_h, demo_data):
     gongyi_h = login(client, "staff_gongyi", "staff123")
     assert client.post("/api/returns/4/reject", headers=gongyi_h,
                        json={"reject_reason": "商品未符合退貨條件"}).status_code == 200
+
+
+def test_multi_store_return_authorization_and_dual_role(client, admin_h, xinyi_h, staff_h, alice_h, db):
+    from app.models import CartItem
+    from app.services import orders as svc
+
+    zuoying_h = login(client, "staff_zuoying", "staff123")
+    alice, hq = db.get(User, 4), db.get(User, 2)
+
+    # 情境 A：跨店訂單（信義 1 + 左營 6），只退信義商品 → 信義店員可審，左營店員可看但不可審
+    for pid in (1, 6):
+        db.add(CartItem(user_id=4, product_id=pid, quantity=1))
+    db.commit()
+    o1 = svc.checkout(db, alice, "陳愛麗", "0912", "台北")
+    svc.advance_status(db, o1, hq, "processing")
+    db.commit()
+    by_pid = {it.product_id: it.item_no for it in o1.items}
+    rr1 = client.post("/api/returns/", headers=alice_h, json={
+        "order_id": o1.order_id, "reason": "退信義商品",
+        "items": [{"item_no": by_pid[1], "return_qty": 1}],
+    }).json()["return_id"]
+    assert client.get(f"/api/returns/{rr1}", headers=zuoying_h).status_code == 200
+    assert client.post(f"/api/returns/{rr1}/approve", headers=zuoying_h).status_code == 403
+    assert client.post(f"/api/returns/{rr1}/reject", headers=zuoying_h,
+                       json={"reject_reason": "x"}).status_code == 403
+    db.execute(text("SELECT set_config('app.user_id', '9', true)"))
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text(
+            "UPDATE return_request SET status='approved', processed_by=9, "
+            "processed_at=now(), refund_total=100 WHERE return_id=:r"
+        ), {"r": rr1})
+    db.rollback()
+    assert client.post(f"/api/returns/{rr1}/approve", headers=xinyi_h).status_code == 200
+
+    # 情境 B：跨店訂單同時退信義與左營商品 → 兩店店員皆不可審，僅總部可審
+    for pid in (1, 6):
+        db.add(CartItem(user_id=4, product_id=pid, quantity=1))
+    db.commit()
+    o2 = svc.checkout(db, alice, "陳愛麗", "0912", "台北")
+    svc.advance_status(db, o2, hq, "processing")
+    db.commit()
+    by_pid2 = {it.product_id: it.item_no for it in o2.items}
+    rr2 = client.post("/api/returns/", headers=alice_h, json={
+        "order_id": o2.order_id, "reason": "跨店全退",
+        "items": [{"item_no": by_pid2[1], "return_qty": 1}, {"item_no": by_pid2[6], "return_qty": 1}],
+    }).json()["return_id"]
+    assert client.post(f"/api/returns/{rr2}/approve", headers=xinyi_h).status_code == 403
+    assert client.post(f"/api/returns/{rr2}/reject", headers=zuoying_h,
+                       json={"reject_reason": "x"}).status_code == 403
+    db.execute(text("SELECT set_config('app.user_id', '7', true)"))
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text(
+            "UPDATE return_request SET status='rejected', processed_by=7, "
+            "processed_at=now(), reject_reason='x' WHERE return_id=:r"
+        ), {"r": rr2})
+    db.rollback()
+    assert client.post(f"/api/returns/{rr2}/approve", headers=staff_h).status_code == 200
+
+    # 情境 C：雙角色 staff+customer 在他店下單申請退貨，本人應可透過 GET /api/returns/{id} 查看
+    assert client.put("/api/admin/users/7/roles", headers=admin_h,
+                      json={"roles": ["staff", "customer"]}).status_code == 200
+    assert client.put("/api/admin/users/7/store", headers=admin_h, json={"store_id": 1}).status_code == 200
+    db.add(CartItem(user_id=7, product_id=3, quantity=1))  # 台中店商品
+    db.commit()
+    o3 = svc.checkout(db, db.get(User, 7), "陳信怡", "0912", "台北")
+    svc.advance_status(db, o3, hq, "processing")
+    db.commit()
+    rr3 = client.post("/api/returns/", headers=xinyi_h, json={
+        "order_id": o3.order_id, "reason": "自購退貨",
+        "items": [{"item_no": 1, "return_qty": 1}],
+    }).json()["return_id"]
+    assert client.get(f"/api/returns/{rr3}", headers=xinyi_h).status_code == 200
 
 
 @pytest.mark.parametrize("loginid,sid", [("staff_xinyi", 1), ("staff_gongyi", 2), ("staff_zuoying", 3)])
@@ -219,9 +299,38 @@ def test_hq_product_scope_unchanged(client, loginid):
     assert client.delete(f"/api/products/{pid}", headers=headers).status_code == 200
 
 
+def test_sold_product_cannot_change_store(client, staff_h, db):
+    """已有訂單紀錄的商品不可變更 store_id（API 與 trigger 皆拒絕，BR-20）。"""
+    from app.models import CartItem
+    from app.services import orders as svc
+
+    db.add(CartItem(user_id=4, product_id=1, quantity=1))
+    db.commit()
+    svc.checkout(db, db.get(User, 4), "陳愛麗", "0912", "台北")
+    db.commit()
+
+    # 改所屬商店被拒（409），維持原商店更新其他欄位仍可
+    r_bad = client.put("/api/products/1", headers=staff_h, json={**PRODUCT, "store_id": 2})
+    assert r_bad.status_code == 409 and "BR-20" in r_bad.json()["detail"]
+    r_ok = client.put("/api/products/1", headers=staff_h, json={**PRODUCT, "store_id": 1, "price": 199})
+    assert r_ok.status_code == 200 and r_ok.json()["price"] == 199
+
+    with pytest.raises(DBAPIError, match="BR-20"):
+        db.execute(text("UPDATE product SET store_id = 2 WHERE product_id = 1"))
+    db.rollback()
+
+
 def test_demo_data_applies_without_id_collisions(db, demo_data):
     assert db.execute(text("SELECT count(*) FROM users")).scalar() == 9
     assert db.execute(text("SELECT count(*) FROM orders")).scalar() == 13
     assert db.execute(text("SELECT count(*) FROM return_request")).scalar() == 4
     assert db.execute(text("SELECT user_id, store_id FROM store_staff ORDER BY user_id")).all() == [
         (7, 1), (8, 2), (9, 3)]
+    # 所有訂單的 received 歷程都記為下單顧客本人，且訂單 #10 退貨為 item_no=1（雞肉凍乾零食）
+    rows = db.execute(text(
+        "SELECT o.order_id, o.user_id, h.changed_by FROM orders o "
+        "JOIN order_status_history h ON h.order_id = o.order_id "
+        "WHERE h.status = 'received' ORDER BY o.order_id"
+    )).all()
+    assert len(rows) == 13 and all(uid == by for _, uid, by in rows)
+    assert db.execute(text("SELECT item_no FROM return_item WHERE order_id = 10")).all() == [(1,)]

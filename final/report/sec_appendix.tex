@@ -1,0 +1,41 @@
+% ================= Appendix：附錄 =================
+
+\subsection*{A.1 附錄壓縮檔結構說明}
+
+依課程「Final Report」繳交規範，本組提供之附錄壓縮檔 \at{Team13_Final_Appendix.zip}（由 \at{final/report/make_appendix.sh} 產生）包含下列頂層目錄與檔案：
+
+\begin{Verbatim}[fontsize=\small,xleftmargin=1.5em]
+Team13_Final_Appendix.zip
+├── README                              # 系統安裝、啟動、測試與示範帳號說明（同 README.md）
+├── doc/                                # 本學期所有階段文件與簡報
+│   ├── Phase1_SRS_e-Shop.pdf           # Phase 1 需求分析規格書
+│   ├── Phase2_SRS_e-Shop.pdf           # Phase 2 ER 模型與邏輯綱要
+│   ├── FUWA_FUWA_e-Shop.pptx           # 期中報告簡報
+│   ├── Team13_phase3.pdf               # Phase 3 資料庫實作報告
+│   ├── Team13_phase4.pdf               # Phase 4 正規化、查詢與系統展示報告
+│   ├── Team13_Final_Report.pdf         # 期末完整報告（本文件）
+│   ├── FUWA_FUWA_Final.pdf             # 期末 Demo 簡報（PDF）
+│   └── FUWA_FUWA_Final.pptx            # 期末 Demo 簡報（PPTX）
+└── project/                            # 完整系統原始碼、SQL 腳本、測試程式與工具
+    ├── api/                            # Vercel Python Serverless 入口（api/index.py）
+    ├── backend/                        # FastAPI 後端原始碼、pytest 測試（161 項）與 E2E 腳本
+    ├── db/init/                        # 正規化後最終 SQL（01_schema～04_demo_data.sql）
+    ├── docs/                           # 開發計畫與 API 契約文件
+    ├── final/video/                    # 期末 Demo 影片錄製腳本（scenes/、tools/）
+    ├── fuwafuwa-shop/                  # React 18 + TypeScript + Vite 前端原始碼
+    ├── phase4/sql_q/                   # 檢視表 V1–V2 與額外複雜查詢 Q1–Q4 SQL 檔
+    ├── docker-compose.yml              # Docker Compose 一鍵啟動設定
+    ├── requirements.txt                # Vercel Python 相依套件清單
+    ├── start.sh                        # 本機啟動／重置／關閉腳本
+    └── vercel.json                     # Vercel 建置與路由設定
+\end{Verbatim}
+
+為控制壓縮檔體積並維持乾淨的交付結構，\at{.git}、\at{node_modules}、\at{dist}、\at{__pycache__}、\at{.venv} 與大型原始錄影檔均已排除，執行 \at{./start.sh} 即可透過 Docker 自動建置並啟動完整系統。
+
+\subsection*{A.2 線上資源與原始碼連結}
+
+\begin{itemize}[itemsep=0.3em]
+  \item \textbf{公開 GitHub 儲存庫：}\url{https://github.com/Frank05210000/database-project}
+  \item \textbf{線上展示網站（Vercel ＋ Neon PostgreSQL）：}\url{https://fuwafuwa-eshop.vercel.app}
+  \item \textbf{資料庫重建 SQL 檔案：}位於附錄壓縮檔 \at{/project/db/init/}（與專案 \at{phase4/sql/} 相同），依序為 \at{01_schema.sql}（16 張資料表、約束、檢視表 \at{v_orders} 與 10 個索引）、\at{02_triggers.sql}（32 個 trigger）、\at{03_seed.sql}（系統參數與初始示範資料）、\at{04_demo_data.sql}（13 筆示範交易訂單、退貨與評價資料）。其中前三個核心檔案已全文附於 4.6、4.7 節，額外檢視表與查詢 SQL（V1–V2、Q1–Q4）則位於 \at{/project/phase4/sql_q/} 並全文列於 Section 8。
+\end{itemize}

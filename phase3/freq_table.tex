@@ -19,12 +19,12 @@
 \at{orders} & 日、週、月銷售報表 & 150 & 109,500 & 16,425,000 Query\\\hline
 \at{order_item} & 建立訂單明細 & 900 & don't care & 900 Insert\\\hline
 \at{order_item} & 查詢訂單明細、報表統計 & 2,100 & 328,500 & 689,850,000 Query\\\hline
-\at{order_status_history} & trigger 自動記錄狀態變更 & 1,220 & don't care & 1,220 Insert\\\hline
-\at{order_status_history} & 顧客查看狀態歷程 & 500 & 416,100 & 208,050,000 Query\\\hline
+\texttt{order\_status\_\allowbreak history} & trigger 自動記錄狀態變更 & 1,220 & don't care & 1,220 Insert\\\hline
+\texttt{order\_status\_\allowbreak history} & 顧客查看狀態歷程 & 500 & 416,100 & 208,050,000 Query\\\hline
 \at{discount} & 購物車預估與結帳時查詢有效折扣 & 6,300 & 200 & 1,260,000 Query\\\hline
 \at{discount} & 工作人員新增、修改或停用折扣 & 10 & 200 & 2,000 Update\\\hline
-\at{product_discount} & 商品頁顯示特殊活動折扣 & 45,000 & 1,000 & 45,000,000 Query\\\hline
-\at{product_discount} & 設定特殊活動適用商品 & 5 & don't care & 5 Insert\\\hline
+\texttt{product\_\allowbreak discount} & 商品頁顯示特殊活動折扣 & 45,000 & 1,000 & 45,000,000 Query\\\hline
+\texttt{product\_\allowbreak discount} & 設定特殊活動適用商品 & 5 & don't care & 5 Insert\\\hline
 \at{order_discount} & 記錄訂單套用的折扣 & 450 & don't care & 450 Insert\\\hline
 \at{order_discount} & 查詢訂單金額明細 & 750 & 164,250 & 123,187,500 Query\\\hline
 \at{return_request} & 申請退貨 & 9 & don't care & 9 Insert\\\hline

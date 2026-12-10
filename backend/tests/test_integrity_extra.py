@@ -276,3 +276,317 @@ def test_concurrent_admins_cannot_disable_each_other(db):
 
 def test_login_unaffected(client):
     assert login(client, "alice", "customer123")
+
+
+def test_inactive_users_blocked_by_db_triggers(db):
+    """停用中的使用者在資料庫層也不可操作購物車、下單、變更訂單狀態或審核退貨（BR-21）。"""
+    # carol (6) 是已停用的顧客
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text("INSERT INTO cart_item (user_id, product_id, quantity) VALUES (6, 1, 1)"))
+    db.rollback()
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text(
+            "INSERT INTO orders (user_id, recipient_name, recipient_phone, recipient_address, "
+            "subtotal, discount_total, tax, shipping_fee, paid_at) "
+            "VALUES (6, 'x', '09', 't', 100, 0, 5, 100, now())"
+        ))
+    db.rollback()
+
+    # 顧客下單後被停用，不可取消訂單
+    db.add(CartItem(user_id=4, product_id=1, quantity=1))
+    db.commit()
+    o_recv = svc.checkout(db, db.get(User, 4), "a", "b", "c")
+    db.commit()
+    o_proc = _processing_order(db)
+    rr = svc.create_return(db, o_proc, "x", [(1, 1)])
+    db.commit()
+
+    db.execute(text("UPDATE users SET is_active = false WHERE user_id IN (2, 4)"))
+    db.commit()
+
+    set_actor(db, 4)
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text("UPDATE orders SET status = 'cancelled' WHERE order_id = :o"), {"o": o_recv.order_id})
+    db.rollback()
+
+    set_actor(db, 2)
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text("UPDATE orders SET status = 'shipping' WHERE order_id = :o"), {"o": o_proc.order_id})
+    db.rollback()
+
+    set_actor(db, 2)
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text(
+            "UPDATE return_request SET status='approved', processed_by=2, "
+            "processed_at=now(), refund_total=100 WHERE return_id=:r"
+        ), {"r": rr.return_id})
+    db.rollback()
+
+    # 停用中的工作人員仍保有 staff 角色，可維護 store_staff 指派
+    db.execute(text("INSERT INTO store_staff (user_id, store_id) VALUES (2, 1)"))
+    db.commit()
+
+
+def test_return_request_check_and_post_process_guards(db):
+    """退貨三態 CHECK、核准/拒絕後不可改 refund_amount、不可刪除明細或退貨申請（BR-25）。"""
+    # 1. pending 狀態可刪除 return_request（連帶刪 return_item）
+    o0 = _processing_order(db)
+    rr0 = svc.create_return(db, o0, "cancel pending", [(1, 1)])
+    db.commit()
+    db.execute(text("DELETE FROM return_request WHERE return_id = :r"), {"r": rr0.return_id})
+    db.commit()
+
+    # 2. 核准前（pending）：識別欄位不可改、refund_amount 不可設為非 NULL
+    o1 = _processing_order(db, items=((1, 1), (2, 1)))
+    rr1 = svc.create_return(db, o1, "approved", [(1, 1)])
+    db.commit()
+    with pytest.raises(DBAPIError, match="BR-25"):
+        db.execute(text("UPDATE return_item SET item_no = 2 WHERE order_id = :o AND item_no = 1"), {"o": o1.order_id})
+    db.rollback()
+    with pytest.raises(DBAPIError, match="BR-25"):
+        db.execute(text("UPDATE return_item SET refund_amount = 10 WHERE order_id = :o AND item_no = 1"), {"o": o1.order_id})
+    db.rollback()
+    with pytest.raises(DBAPIError, match="BR-25"):
+        db.execute(text(
+            "INSERT INTO return_item (order_id, item_no, return_qty, refund_amount) VALUES (:o, 2, 1, 10)"
+        ), {"o": o1.order_id})
+    db.rollback()
+    set_actor(db, 2)
+    with pytest.raises(DBAPIError):  # processed_at NULL 違反三態 CHECK
+        db.execute(text(
+            "UPDATE return_request SET status='approved', processed_by=2, "
+            "processed_at=NULL, refund_total=100 WHERE return_id=:r"
+        ), {"r": rr1.return_id})
+    db.rollback()
+    set_actor(db, 2)
+    with pytest.raises(DBAPIError):  # refund_total NULL 違反三態 CHECK
+        db.execute(text(
+            "UPDATE return_request SET status='approved', processed_by=2, "
+            "processed_at=now(), refund_total=NULL WHERE return_id=:r"
+        ), {"r": rr1.return_id})
+    db.rollback()
+
+    svc.approve_return(db, db.get(ReturnRequest, rr1.return_id), db.get(User, 2))
+    db.commit()
+    with pytest.raises(DBAPIError, match="BR-25"):
+        db.execute(text("UPDATE return_item SET refund_amount = 0 WHERE order_id = :o"), {"o": o1.order_id})
+    db.rollback()
+    with pytest.raises(DBAPIError, match="BR-25"):
+        db.execute(text("DELETE FROM return_item WHERE order_id = :o"), {"o": o1.order_id})
+    db.rollback()
+    with pytest.raises(DBAPIError, match="BR-25"):
+        db.execute(text("DELETE FROM return_request WHERE return_id = :r"), {"r": rr1.return_id})
+    db.rollback()
+
+    # 3. 拒絕後：不可設 refund_amount、不可刪 return_item、不可刪 return_request
+    o2 = _processing_order(db)
+    rr2 = svc.create_return(db, o2, "rejected", [(1, 1)])
+    db.commit()
+    set_actor(db, 2)
+    with pytest.raises(DBAPIError):  # rejected 不可帶 refund_total
+        db.execute(text(
+            "UPDATE return_request SET status='rejected', processed_by=2, "
+            "processed_at=now(), reject_reason='no', refund_total=0 WHERE return_id=:r"
+        ), {"r": rr2.return_id})
+    db.rollback()
+
+    svc.reject_return(db, db.get(ReturnRequest, rr2.return_id), db.get(User, 2), "不符合退貨條件")
+    db.commit()
+    with pytest.raises(DBAPIError, match="BR-25"):
+        db.execute(text("UPDATE return_item SET refund_amount = 10 WHERE order_id = :o"), {"o": o2.order_id})
+    db.rollback()
+    with pytest.raises(DBAPIError, match="BR-25"):
+        db.execute(text("DELETE FROM return_item WHERE order_id = :o"), {"o": o2.order_id})
+    db.rollback()
+    with pytest.raises(DBAPIError, match="BR-25"):
+        db.execute(text("DELETE FROM return_request WHERE return_id = :r"), {"r": rr2.return_id})
+    db.rollback()
+
+
+def test_last_admin_update_user_role_blocked(db):
+    """user_role 禁止直接 UPDATE（BR-02），且 DELETE 最後一位啟用中管理員會被阻擋（AAS）。"""
+    db.execute(text("UPDATE users SET is_active = false WHERE user_id = 3"))
+    db.commit()
+
+    with pytest.raises(DBAPIError, match="BR-02"):
+        db.execute(text("UPDATE user_role SET role = 'staff' WHERE user_id = 1 AND role = 'admin'"))
+    db.rollback()
+
+    with pytest.raises(DBAPIError, match="BR-02"):
+        db.execute(text("UPDATE user_role SET user_id = 6 WHERE user_id = 1 AND role = 'admin'"))
+    db.rollback()
+
+    with pytest.raises(DBAPIError, match="AAS"):
+        db.execute(text("DELETE FROM user_role WHERE user_id = 1 AND role = 'admin'"))
+        db.commit()
+    db.rollback()
+
+
+def test_order_immutability_triggers(db):
+    """訂單金額與非狀態欄位、訂單明細與折扣建立後不可增刪改；DELETE orders 仍可級聯（BR-08）。"""
+    clean_discounts(db, ("SEA-T", "seasonal", 0.1, None, None, None))
+    db.add(CartItem(user_id=4, product_id=1, quantity=2))
+    db.commit()
+    o = svc.checkout(db, db.get(User, 4), "陳愛麗", "0912", "台北")
+    db.commit()
+
+    for sql in (
+        "UPDATE orders SET subtotal = 0 WHERE order_id = :o",
+        "UPDATE orders SET recipient_name = '他人' WHERE order_id = :o",
+        "UPDATE order_item SET unit_price = 1 WHERE order_id = :o",
+        "UPDATE order_discount SET amount = 0 WHERE order_id = :o",
+        "INSERT INTO order_item (order_id, item_no, product_id, product_name, unit_price, quantity) "
+        "VALUES (:o, 2, 2, 'x', 100, 1)",
+        "DELETE FROM order_item WHERE order_id = :o",
+        "INSERT INTO order_discount (order_id, discount_code, amount) VALUES (:o, 'SHP-0001', 100)",
+        "DELETE FROM order_discount WHERE order_id = :o",
+    ):
+        with pytest.raises(DBAPIError, match="BR-08"):
+            db.execute(text(sql), {"o": o.order_id})
+        db.rollback()
+
+    # 回歸測試：同一交易內先 UPDATE 訂單（即使值不變或合法推進狀態，都會產生新的資料列版本），
+    # 再增刪明細或折扣紀錄，仍必須被拒絕（舊版以 orders.xmin 判斷時可被繞過）
+    detail_sqls = (
+        "INSERT INTO order_item (order_id, item_no, product_id, product_name, unit_price, quantity) "
+        "VALUES (:o, 2, 2, 'x', 100, 1)",
+        "DELETE FROM order_item WHERE order_id = :o",
+        "INSERT INTO order_discount (order_id, discount_code, amount) VALUES (:o, 'SHP-0001', 100)",
+        "DELETE FROM order_discount WHERE order_id = :o",
+    )
+    for prefix in ("UPDATE orders SET status = status WHERE order_id = :o",
+                   "UPDATE orders SET status = 'processing' WHERE order_id = :o"):
+        for sql in detail_sqls:
+            set_actor(db, 2)
+            db.execute(text(prefix), {"o": o.order_id})
+            with pytest.raises(DBAPIError, match="BR-08"):
+                db.execute(text(sql), {"o": o.order_id})
+            db.rollback()
+    assert db.execute(text("SELECT count(*) FROM order_item WHERE order_id = :o"), {"o": o.order_id}).scalar() == 1
+
+    # DELETE orders 不受阻擋，會連帶刪除 order_item 與 order_discount
+    db.execute(text("DELETE FROM orders WHERE order_id = :o"), {"o": o.order_id})
+    db.commit()
+    assert db.execute(text("SELECT count(*) FROM order_item WHERE order_id = :o"), {"o": o.order_id}).scalar() == 0
+    assert db.execute(text("SELECT count(*) FROM order_discount WHERE order_id = :o"), {"o": o.order_id}).scalar() == 0
+
+
+def test_return_insert_and_update_actor_checks(db):
+    """退貨申請 INSERT 須由下單顧客本人（啟用中）操作；審核 UPDATE 須帶 app.user_id 且等於 processed_by（BR-21）。"""
+    o = _processing_order(db)
+    # 缺少 app.user_id
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text("INSERT INTO return_request (order_id, reason) VALUES (:o, 'x')"), {"o": o.order_id})
+    db.rollback()
+    # 非下單顧客（bob = 5）
+    set_actor(db, 5)
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text("INSERT INTO return_request (order_id, reason) VALUES (:o, 'x')"), {"o": o.order_id})
+    db.rollback()
+    # 顧客被停用後不可申請退貨
+    db.execute(text("UPDATE users SET is_active = false WHERE user_id = 4"))
+    db.commit()
+    set_actor(db, 4)
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text("INSERT INTO return_request (order_id, reason) VALUES (:o, 'x')"), {"o": o.order_id})
+    db.rollback()
+
+    db.execute(text("UPDATE users SET is_active = true WHERE user_id = 4"))
+    db.commit()
+    rr = svc.create_return(db, o, "ok", [(1, 1)])
+    db.commit()
+
+    # 審核缺少 app.user_id 或 processed_by 與操作者不一致
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text(
+            "UPDATE return_request SET status='rejected', processed_by=2, "
+            "processed_at=now(), reject_reason='no' WHERE return_id=:r"
+        ), {"r": rr.return_id})
+    db.rollback()
+    set_actor(db, 2)
+    with pytest.raises(DBAPIError, match="BR-21"):
+        db.execute(text(
+            "UPDATE return_request SET status='rejected', processed_by=3, "
+            "processed_at=now(), reject_reason='no' WHERE return_id=:r"
+        ), {"r": rr.return_id})
+    db.rollback()
+
+
+def test_product_discount_update_forbidden(db):
+    """product_discount 禁止直接 UPDATE（避免繞過至少一項商品與重疊檢查，BR-16）。"""
+    with pytest.raises(DBAPIError, match="BR-16"):
+        db.execute(text("UPDATE product_discount SET product_id = 2 WHERE discount_code = 'EVT-0001'"))
+    db.rollback()
+    with pytest.raises(DBAPIError, match="BR-16"):
+        db.execute(text("UPDATE product_discount SET discount_code = 'EVT-0002' WHERE discount_code = 'EVT-0001'"))
+    db.rollback()
+
+
+def test_concurrent_event_discount_overlap_serialized(db):
+    """兩筆交易同時替同一商品加上期間重疊的特殊活動折扣，advisory lock 保證只有一筆成功（BR-13）。"""
+    db.execute(text(
+        "INSERT INTO discount (discount_code, discount_type, description, start_date, end_date, rate) VALUES "
+        "('EVT-C1', 'special_event', 'c1', '2031-01-01', '2031-01-31', 0.1), "
+        "('EVT-C2', 'special_event', 'c2', '2031-01-15', '2031-02-15', 0.2)"
+    ))
+    db.commit()
+
+    def attach(code):
+        def fn(s):
+            s.execute(text("INSERT INTO product_discount (product_id, discount_code) VALUES (11, :c)"), {"c": code})
+            return code
+        return fn
+
+    results = _run_parallel(attach("EVT-C1"), attach("EVT-C2"))
+    assert sum(isinstance(r, str) for r in results) == 1
+    assert sum(isinstance(r, DBAPIError) for r in results) == 1
+    assert db.execute(text("SELECT count(*) FROM product_discount WHERE product_id = 11")).scalar() == 1
+
+
+def test_concurrent_checkout_last_item_no_oversell(db):
+    """兩位顧客同時搶購庫存為 1 的最後一件商品：只有一人成功，庫存變 0，僅產生一筆訂單（BR-06）。"""
+    p = new_product(db, 200, stock=1)
+    db.add_all([CartItem(user_id=4, product_id=p.product_id, quantity=1),
+                CartItem(user_id=5, product_id=p.product_id, quantity=1)])
+    db.commit()
+
+    results = _run_parallel(
+        lambda s: svc.checkout(s, s.get(User, 4), "陳愛麗", "0912", "台北").order_id,
+        lambda s: svc.checkout(s, s.get(User, 5), "張寶博", "0922", "新北").order_id,
+    )
+    assert sum(isinstance(r, int) for r in results) == 1
+    assert any(isinstance(r, HTTPException) and "BR-06" in r.detail for r in results)
+    db.expire_all()
+    assert db.get(Product, p.product_id).stock == 0
+    assert db.execute(text("SELECT count(*) FROM orders")).scalar() == 1
+
+
+def test_checkout_failure_rolls_back(client, alice_h, db):
+    """結帳中途發生資料庫錯誤時整筆交易回滾：沒有產生訂單、購物車與庫存皆維持不變。"""
+    db.add_all([CartItem(user_id=4, product_id=1, quantity=2),
+                CartItem(user_id=4, product_id=2, quantity=1)])
+    db.commit()
+    s1, s2 = db.get(Product, 1).stock, db.get(Product, 2).stock
+
+    # 在 product.stock 更新時觸發失敗（發生於 orders / order_item 寫入之後），驗證整筆 rollback
+    db.execute(text("""
+        CREATE OR REPLACE FUNCTION _test_fail_mid_checkout() RETURNS trigger AS $$
+        BEGIN
+            RAISE EXCEPTION 'BR-06：模擬結帳中途失敗';
+        END $$ LANGUAGE plpgsql;
+        CREATE TRIGGER _test_fail_trigger AFTER UPDATE OF stock ON product
+            FOR EACH ROW EXECUTE FUNCTION _test_fail_mid_checkout();
+    """))
+    db.commit()
+
+    r = client.post("/api/orders/", headers=alice_h, json={
+        "recipient_name": "陳愛麗", "recipient_phone": "0912-345-678", "recipient_address": "台北市",
+    })
+    assert r.status_code == 409 and "模擬結帳中途失敗" in r.json()["detail"]
+
+    db.expire_all()
+    assert db.execute(text("SELECT count(*) FROM orders")).scalar() == 0
+    assert db.execute(text("SELECT product_id, quantity FROM cart_item WHERE user_id = 4 ORDER BY product_id")).all() == [
+        (1, 2), (2, 1),
+    ]
+    assert (db.get(Product, 1).stock, db.get(Product, 2).stock) == (s1, s2)

@@ -161,8 +161,14 @@ CREATE TABLE return_request (
     processed_at   TIMESTAMP,
     reject_reason  VARCHAR(300),
     refund_total   NUMERIC(10,0) CHECK (refund_total >= 0),   -- 核准後依 BR-26 計算
-    CHECK ((status = 'pending') = (processed_by IS NULL AND processed_at IS NULL)),
-    CHECK ((status = 'rejected') = (reject_reason IS NOT NULL)),
+    CHECK (
+        (status = 'pending'  AND processed_by IS NULL     AND processed_at IS NULL
+                             AND reject_reason IS NULL    AND refund_total IS NULL) OR
+        (status = 'approved' AND processed_by IS NOT NULL AND processed_at IS NOT NULL
+                             AND reject_reason IS NULL    AND refund_total IS NOT NULL) OR
+        (status = 'rejected' AND processed_by IS NOT NULL AND processed_at IS NOT NULL
+                             AND reject_reason IS NOT NULL AND refund_total IS NULL)
+    ),
     UNIQUE (return_id, order_id)   -- 給 return_item 的複合外鍵用
 );
 

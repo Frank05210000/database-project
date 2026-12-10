@@ -68,6 +68,8 @@ def place(user_id: int, items: list[tuple[int, int]], t: datetime, note: str) ->
     o = svc.checkout(db, user, user.name, user.phone, user.address, order_time=t)
     db.commit()
     sql.append(f"\n-- 訂單 #{o.order_id}：{note}")
+    sql.append("BEGIN;")
+    actor(o.user_id)
     sql.append(
         "INSERT INTO orders (order_id, user_id, order_time, recipient_name, recipient_phone, recipient_address, "
         "subtotal, discount_total, tax, shipping_fee, status, paid_at) VALUES ("
@@ -83,6 +85,7 @@ def place(user_id: int, items: list[tuple[int, int]], t: datetime, note: str) ->
                    + ",\n    ".join(f"({o.order_id}, {lit(d.discount_code)}, {lit(d.amount)})" for d in o.discounts) + ";")
     for it in o.items:  # BR-06：付款後扣庫存
         sql.append(f"UPDATE product SET stock = stock - {it.quantity} WHERE product_id = {it.product_id};")
+    sql.append("COMMIT;")
     return o
 
 
@@ -105,9 +108,12 @@ def cancel(o: Order, t: datetime) -> None:
         sql.append(f"UPDATE product SET stock = stock + {it.quantity} WHERE product_id = {it.product_id};")
 
 
-def request_return(o: Order, items: list[tuple[int, int]], reason: str, t: datetime):
+def request_return(o: Order, product_qtys: list[tuple[int, int]], reason: str, t: datetime):
+    by_pid = {it.product_id: it.item_no for it in o.items}
+    items = [(by_pid[pid], qty) for pid, qty in product_qtys]
     rr = svc.create_return(db, o, reason, items)
     db.commit()
+    actor(o.user_id)
     sql.append(f"INSERT INTO return_request (return_id, order_id, requested_at, reason) VALUES "
                f"({rr.return_id}, {o.order_id}, {lit(t)}, {lit(reason)});")
     sql.append("INSERT INTO return_item (order_id, item_no, return_qty) VALUES "
@@ -119,6 +125,7 @@ def approve(o: Order, rr, t: datetime) -> None:
     svc.approve_return(db, rr, db.get(User, STAFF))
     db.commit()
     db.refresh(o)
+    actor(STAFF)
     sql.append(f"UPDATE return_request SET status = 'approved', processed_by = {STAFF}, processed_at = {lit(t)}, "
                f"refund_total = {lit(rr.refund_total)} WHERE return_id = {rr.return_id};")
     by_no = {it.item_no: it for it in o.items}
@@ -135,6 +142,7 @@ def approve(o: Order, rr, t: datetime) -> None:
 def reject(rr, reason: str, t: datetime) -> None:
     svc.reject_return(db, rr, db.get(User, STAFF), reason)
     db.commit()
+    actor(STAFF)
     sql.append(f"UPDATE return_request SET status = 'rejected', processed_by = {STAFF}, processed_at = {lit(t)}, "
                f"reject_reason = {lit(reason)} WHERE return_id = {rr.return_id};")
 
@@ -180,7 +188,7 @@ review(o4, 1, 3, "逗貓棒羽毛有點容易掉。", d(t, 3))
 t = T("2026-10-10 16:20")
 o5 = place(ALICE, [(10, 1), (12, 2)], t, "alice 左營店，已完成後部分退貨（已核准）")
 advance(o5, ("processing", d(t, .2)), ("shipping", d(t, 1)), ("closed", d(t, 2)))
-rr5 = request_return(o5, [(2, 1)], "洗毛精多買了一瓶，未拆封。", d(t, 4))
+rr5 = request_return(o5, [(12, 1)], "洗毛精多買了一瓶，未拆封。", d(t, 4))
 approve(o5, rr5, d(t, 5))
 
 t = T("2026-10-18 11:00")
@@ -190,13 +198,13 @@ cancel(o6, d(t, .1))
 t = T("2026-10-25 13:15")
 o7 = place(ALICE, [(2, 2), (7, 1)], t, "alice 處理中全部退貨（核准後訂單改為 returned，運費一併退還）")
 advance(o7, ("processing", d(t, .3)))
-rr7 = request_return(o7, [(1, 2), (2, 1)], "尺寸不合，全部退貨。", d(t, .5))
+rr7 = request_return(o7, [(2, 2), (7, 1)], "尺寸不合，全部退貨。", d(t, .5))
 approve(o7, rr7, d(t, 1))
 
 t = T("2026-10-28 19:45")
 o8 = place(ALICE, [(12, 1)], t, "alice 已完成，退貨申請被拒絕")
 advance(o8, ("processing", d(t, .2)), ("shipping", d(t, 1)), ("closed", d(t, 2)))
-rr8 = request_return(o8, [(1, 1)], "不喜歡味道。", d(t, 9))
+rr8 = request_return(o8, [(12, 1)], "不喜歡味道。", d(t, 9))
 reject(rr8, "商品已開封使用，不符合退貨條件。", d(t, 10))
 
 t = T("2026-11-05 08:50")
@@ -204,9 +212,9 @@ o9 = place(BOB, [(9, 1), (5, 3)], t, "bob 貓跳台 8 折＋主食罐買 2 送 1
 advance(o9, ("processing", d(t, .2)), ("shipping", d(t, 1)))
 
 t = T("2026-11-12 21:10")
-o10 = place(ALICE, [(14, 1), (8, 2)], t, "alice 季節折扣疊加，配送中，有待審核的退貨申請")
+o10 = place(ALICE, [(14, 1), (8, 2)], t, "alice 特殊活動＋季節＋免運三種折扣同時套用，配送中，有待審核的退貨申請")
 advance(o10, ("processing", d(t, .4)), ("shipping", d(t, 1.2)))
-request_return(o10, [(2, 1)], "零食包裝破損。", d(t, 3))
+request_return(o10, [(8, 1)], "零食包裝破損。", d(t, 3))
 
 t = T("2026-11-18 10:30")
 o11 = place(BOB, [(1, 1), (3, 1), (6, 1)], t, "bob 三店各一件，處理中")

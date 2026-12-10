@@ -130,7 +130,7 @@ export const ProductDetail: React.FC = () => {
 
           <p className="product-detail__store">
             {t.product.store}：
-            <Link to={`/stores/${product.store_id}`} className="product-detail__store-link">
+            <Link to={`/?store=${product.store_id}`} className="product-detail__store-link">
               {product.store_name}
             </Link>
           </p>

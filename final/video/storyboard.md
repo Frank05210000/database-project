@@ -8,7 +8,7 @@
 | # | 場景檔 | 使用者故事 | 畫面 | 資料庫佐證（image 段） |
 |---|---|---|---|---|
 | 0 | （title） | — | 片頭：FUWA FUWA e-Shop／Database Systems Final Demo／組員 | — |
-| 1 | `s01_guest_search.py` | US-01, US-02 | 訪客關鍵字搜尋 → 商品詳情 → 註冊 | `SELECT … FROM users WHERE loginid = …` |
+| 1 | `s01_guest_search.py` | US-01, US-02 | 訪客關鍵字搜尋 → 商品詳情 → 商店一覽與分店篩選（含顧客評價）→ 註冊 | `SELECT … FROM users WHERE loginid = …` |
 | 2 | `s02_cart.py` | US-03, US-04 | 登入 → 加入購物車 → 改數量 → 移除 | `cart_item` 內容 |
 | 3 | `s03_checkout.py` | US-05, US-06, US-07 | 結帳明細（小計、折扣、稅、運費、總額）→ 確認付款 | `product` 庫存減少、`orders` 狀態 received |
 | 4 | `s04_orders.py` | US-08, US-09, US-10, US-11 | 歷史訂單、取消 received 訂單、退貨申請、評論 | `order_status_history`、`return_request` |
@@ -26,11 +26,14 @@
 ### 0 片頭
 - FUWA FUWA e-Shop：多商店線上購物系統｜FUWA FUWA e-Shop: a multi-store online shopping system
 
-### 1 訪客搜尋與註冊（US-01、US-02）
-- 訪客不用登入就能用關鍵字搜尋商品｜Guests can search products by keyword without logging in
-- 點進商品可以看到價格、庫存與所屬商店｜Product pages show price, stock and the store
+### 1 訪客搜尋、逛商店與註冊（US-01、US-02）
+- 訪客不用登入，就能用關鍵字搜尋商品｜Guests can search by keyword without logging in
+- 商品頁顯示價格、庫存、所屬商店與活動折扣｜Product pages show price, stock, store and event discount
+- 也可以從商店一覽挑選特定分店｜Guests can also browse products by store
+- 分店篩選同時顯示商店資訊與顧客評價｜Store filter shows store details and customer reviews
 - 想購買時，先註冊成為顧客｜To buy, a guest first registers as a customer
-- loginid 重複時，資料庫的 UNIQUE 限制會拒絕｜A duplicate loginid is rejected by a UNIQUE constraint
+- loginid 重複時，資料庫的 UNIQUE 限制會拒絕｜A duplicate loginid is rejected by UNIQUE
+- 換一個 loginid 就能註冊並登入｜With a new loginid, registration succeeds
 
 ### 2 登入與購物車（US-03、US-04）
 - 顧客用 loginid 與密碼登入｜The customer logs in with loginid and password

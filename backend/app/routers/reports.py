@@ -16,6 +16,30 @@ from app.clock import tw_now, tw_today  # noqa: F401
 router = APIRouter()
 
 
+def allocate_order_shares(order: Order) -> dict[int, Decimal]:
+    """BR-23：依各商店扣除特殊活動折扣後的金額比例分攤訂單總額，最後一間商店吸收尾差。"""
+    store_items: dict[int, Decimal] = {}
+    for it in order.items:
+        sid = it.product.store_id
+        net = it.unit_price * it.quantity - it.event_discount
+        store_items[sid] = store_items.get(sid, Decimal(0)) + net
+    order_net = sum(store_items.values(), Decimal(0))
+    sorted_stores = sorted(store_items.items())
+    if order_net <= 0:
+        return {sid: Decimal(0) for sid, _ in sorted_stores}
+    total = Decimal(order.total)
+    shares: dict[int, Decimal] = {}
+    allocated = Decimal(0)
+    for idx, (sid, s_net) in enumerate(sorted_stores):
+        if idx == len(sorted_stores) - 1:
+            share = total - allocated
+        else:
+            share = round_half_up(total * s_net / order_net)
+            allocated += share
+        shares[sid] = share
+    return shares
+
+
 @router.get("/sales")
 def get_sales_report(
     period: str = Query("day"),
@@ -71,21 +95,7 @@ def get_sales_report(
             p_start = first_day.isoformat()
             p_label = f"{order_date.year:04d}-{order_date.month:02d}"
 
-        order_net = sum(
-            (it.unit_price * it.quantity - it.event_discount for it in order.items),
-            Decimal(0),
-        )
-        store_items: dict[int, Decimal] = {}
-        for it in order.items:
-            sid = it.product.store_id
-            net = it.unit_price * it.quantity - it.event_discount
-            store_items[sid] = store_items.get(sid, Decimal(0)) + net
-
-        for sid, s_net in store_items.items():
-            if order_net > 0:
-                share = round_half_up(Decimal(order.total) * s_net / order_net)
-            else:
-                share = Decimal(0)
+        for sid, share in allocate_order_shares(order).items():
             key = (p_start, p_label, sid)
             entry = agg.setdefault(key, {"order_ids": set(), "sales_total": Decimal(0)})
             entry["order_ids"].add(order.order_id)
@@ -214,17 +224,9 @@ def get_summary(
     for o in orders:
         if o.status in ("cancelled", "returned"):
             continue
-        order_net = sum((it.unit_price * it.quantity - it.event_discount for it in o.items), Decimal(0))
-        store_items: dict[int, Decimal] = {}
-        for it in o.items:
-            sid = it.product.store_id
-            net = it.unit_price * it.quantity - it.event_discount
-            store_items[sid] = store_items.get(sid, Decimal(0)) + net
-
-        for sid, s_net in store_items.items():
+        for sid, share in allocate_order_shares(o).items():
             if store_id is not None and sid != store_id:
                 continue
-            share = round_half_up(Decimal(o.total) * s_net / order_net) if order_net > 0 else Decimal(0)
             sales_total += share
 
         if o.return_request is not None and o.return_request.status == "approved" and o.status != "returned":

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import OrderItem, Product, StoreStaff, User
+from app.models import OrderItem, Product, ReturnItem, StoreStaff, User
 from app.security import decode_token
 
 bearer = HTTPBearer(auto_error=False)
@@ -64,3 +64,38 @@ def check_order_store(db: Session, user: User, order_id: int) -> None:
         store_order_ids(store_id).where(OrderItem.order_id == order_id).limit(1)
     ) is None:
         raise HTTPException(404, "找不到訂單")
+
+
+def check_order_manage_store(db: Session, user: User, order_id: int) -> None:
+    """店員變更訂單狀態時，該訂單所有商品都須屬於本店，否則僅總部可操作（BR-21）。"""
+    store_id = staff_store_id(db, user)
+    if store_id is None:
+        return
+    if db.scalar(store_order_ids(store_id).where(OrderItem.order_id == order_id).limit(1)) is None:
+        raise HTTPException(404, "找不到訂單")
+    has_other = db.scalar(
+        select(OrderItem.order_id).join(Product)
+        .where(OrderItem.order_id == order_id, Product.store_id != store_id)
+        .limit(1)
+    )
+    if has_other is not None:
+        raise HTTPException(403, "BR-21：跨店訂單僅能由總部工作人員變更狀態")
+
+
+def check_return_manage_store(db: Session, user: User, order_id: int) -> None:
+    """店員審核退貨時，所有退貨商品都須屬於本店，否則僅總部可審核（BR-21）。"""
+    store_id = staff_store_id(db, user)
+    if store_id is None:
+        return
+    if db.scalar(store_order_ids(store_id).where(OrderItem.order_id == order_id).limit(1)) is None:
+        raise HTTPException(404, "找不到訂單")
+    has_any = db.scalar(select(ReturnItem.order_id).where(ReturnItem.order_id == order_id).limit(1))
+    has_other = db.scalar(
+        select(ReturnItem.order_id)
+        .join(OrderItem, (OrderItem.order_id == ReturnItem.order_id) & (OrderItem.item_no == ReturnItem.item_no))
+        .join(Product, Product.product_id == OrderItem.product_id)
+        .where(ReturnItem.order_id == order_id, Product.store_id != store_id)
+        .limit(1)
+    )
+    if has_any is None or has_other is not None:
+        raise HTTPException(403, "BR-21：跨店或其他商店的退貨僅能由總部工作人員審核")

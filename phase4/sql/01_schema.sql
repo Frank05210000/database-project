@@ -157,8 +157,14 @@ CREATE TABLE return_request (
     processed_at   TIMESTAMP,
     reject_reason  VARCHAR(300),
     refund_total   NUMERIC(10,0) CHECK (refund_total >= 0),   -- 核准後依 BR-26 計算
-    CHECK ((status = 'pending') = (processed_by IS NULL AND processed_at IS NULL)),
-    CHECK ((status = 'rejected') = (reject_reason IS NOT NULL))
+    CHECK (
+        (status = 'pending'  AND processed_by IS NULL     AND processed_at IS NULL
+                             AND reject_reason IS NULL     AND refund_total IS NULL) OR
+        (status = 'approved' AND processed_by IS NOT NULL AND processed_at IS NOT NULL
+                             AND reject_reason IS NULL     AND refund_total IS NOT NULL) OR
+        (status = 'rejected' AND processed_by IS NOT NULL AND processed_at IS NOT NULL
+                             AND reject_reason IS NOT NULL AND refund_total IS NULL)
+    )
 );
 
 -- 每筆訂單最多一筆退貨申請（return_request.order_id UNIQUE），所以 order_id 就能識別退貨申請
@@ -193,3 +199,17 @@ CREATE TABLE system_setting (
 CREATE VIEW v_orders AS
 SELECT o.*, o.subtotal - o.discount_total + o.tax + o.shipping_fee AS total
 FROM orders o;
+
+-- ---------- 索引（依 Phase 4 第 7.1 節調校建議建立） ----------
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX idx_product_search_trgm
+    ON product USING gin (name gin_trgm_ops, description gin_trgm_ops);
+CREATE INDEX idx_product_store_listed   ON product (store_id) WHERE is_listed;
+CREATE INDEX idx_orders_user_time       ON orders (user_id, order_time DESC);
+CREATE INDEX idx_orders_status_time     ON orders (status, order_time);
+CREATE INDEX idx_orders_paid_at         ON orders (paid_at);
+CREATE INDEX idx_order_item_product     ON order_item (product_id);
+CREATE INDEX idx_product_discount_code  ON product_discount (discount_code);
+CREATE INDEX idx_order_discount_code    ON order_discount (discount_code);
+CREATE INDEX idx_return_request_pending ON return_request (order_id) WHERE status = 'pending';
+CREATE INDEX idx_store_review_store     ON store_review (store_id);

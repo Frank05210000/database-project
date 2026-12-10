@@ -1,0 +1,25 @@
+% ================= Section 10：結論與未來工作 =================
+
+\subsection{結論 (Conclusions)}
+
+本專題歷經需求分析（Phase 1）、概念與邏輯資料庫設計（Phase 2）、資料庫實作與系統開發（Phase 3），以及函數相依分析、正規化、查詢調校與完整驗證（Phase 4），成功建置並線上部署了多商店寵物用品電子商務系統「FUWA FUWA e-Shop」。
+
+在設計與實作過程中，本組秉持\textbf{「資料相關的規則放在資料庫，網站只負責呈現」}的核心原則，達成以下成果：
+
+\begin{enumerate}[itemsep=0.3em]
+  \item \textbf{嚴謹的關聯式正規化設計：}從 9 個實體、14 個關係的 ER 模型出發，轉換為 16 張關聯資料表，並在 Phase 4 透過完整的函數相依分析，精準識別出期中為了約束便利而引入的 3 處冗餘（\at{orders.total} 的遞移相依，以及 \at{product_discount} 與 \at{return_item} 的部分相依）。拆表後，全部 16 張資料表皆達到 BCNF（同時滿足 3NF），每年可減少約 0.87~MiB 的重複儲存並消除更新異常風險。
+  \item \textbf{深層防禦的完整性保證：}全系統在 PostgreSQL 16 中實作了 31 個 CHECK 約束、21 個外鍵參照、32 個 trigger 與 3 個檢視表，搭配 FastAPI 單一交易鎖定與 JWT 角色權限檢查，完整落實 26 條商業規則。即使繞過前端與 API 直接對資料庫操作，違規寫入仍會被資料庫層攔截；所有關鍵規則與併發情境皆納入 161 項 \at{pytest} 與 27 項 E2E 自動化測試，並透過 GitHub Actions 持續整合驗證。
+  \item \textbf{實測佐證的資料庫調校：}依據營運一年後的預期操作頻率與資料量估計（總計約 59.13~MiB），設計並建立 10 個索引（含 \at{pg_trgm} GIN 索引與部分索引）。在 10 萬項商品與 109,500 筆訂單的測試資料上以 \at{EXPLAIN ANALYZE} 實測，商品關鍵字搜尋自 27.18~ms 降至 0.46~ms（加速約 59 倍），顧客歷史訂單查詢自 4.54~ms 降至 0.07~ms（加速約 63 倍）；部署至 Vercel 與 Neon 後，更進一步透過批次折扣查詢（消除 N+1）、WebP 圖片壓縮（12~MB 降至 0.3~MB）與 CDN 快取提升實際使用體驗。
+  \item \textbf{完整的全端交付與雲端運行：}系統同時支援本機 Docker Compose 一鍵啟動（\at{./start.sh}）與公開線上版（\url{https://fuwafuwa-eshop.vercel.app}），以單一響應式網站整合顧客、總部／分店工作人員與平台管理員三種介面，完整涵蓋全部 19 則使用者故事。
+\end{enumerate}
+
+\subsection{未來工作 (Future Work)}
+
+考量學期時程與專案範圍，系統目前仍有以下四個值得延伸精進的方向：
+
+\begin{enumerate}[itemsep=0.3em]
+  \item \textbf{跨店訂單拆單出貨與分店獨立審核：}目前系統已透過 \at{store_staff} 與 BR-21 實作各門市工作人員的獨立商品、報表與純本店訂單管理權限，跨店訂單的狀態推進與跨店退貨審核則由總部工作人員統一處理。未來可將跨店訂單依商店拆分為子訂單（Sub-orders），讓各門市得以各自出貨、更新物流狀態並獨立審核屬於自家商品的退貨申請。
+  \item \textbf{串接第三方金流、物流與郵件通知：}目前結帳付款採確認即成立模式（FES-N-405），退款僅於資料庫記錄金額，訂單確認信（OMS-F-009）亦屬選配架構。未來可串接綠界或藍新等第三方金流 API、超商取貨物流與 SMTP／交易郵件服務，並以非同步任務佇列確保通知與對帳的可靠性。
+  \item \textbf{全文檢索升級與個人化商品推薦：}目前商品搜尋使用 PostgreSQL \at{pg_trgm} trigram 索引，未來可導入中文分詞全文檢索或向量語意搜尋提升查詢精準度，並利用歷史訂單明細 \at{order_item} 進行共現分析（Co-occurrence），完成選配需求 PMS-F-008「買了這個商品的人也買了」推薦功能。
+  \item \textbf{物化檢視表與歷史訂單分區落地：}當系統長期營運累積數年交易資料時，可落實 7.2 節的調校建議：將 \at{v_store_daily_sales} 轉為每日凌晨以 \at{CONCURRENTLY} 排程刷新的 Materialized View，並針對成長最快的 \at{orders}、\at{order_item} 與 \at{order_status_history} 依 \at{order_time} 建立年度 Range Partition，維持多年期查詢的穩定低延遲。
+\end{enumerate}

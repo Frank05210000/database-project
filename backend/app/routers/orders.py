@@ -9,7 +9,8 @@ from sqlalchemy import String, cast, or_, select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.deps import check_order_store, get_current_user, require_customer, require_staff, staff_store_id, store_order_ids
+from app.deps import (check_order_manage_store, check_order_store, get_current_user, require_customer,
+                      require_staff, staff_store_id, store_order_ids)
 from app.models import Order, User
 from app.schemas_w2 import CheckoutIn, StatusIn, order_json, order_summary_json
 from app.services import orders as svc
@@ -104,7 +105,7 @@ def change_status(order_id: int, body: StatusIn, user: User = Depends(require_st
     order = db.get(Order, order_id)
     if order is None:
         raise HTTPException(404, "找不到訂單")
-    check_order_store(db, user, order_id)
+    check_order_manage_store(db, user, order_id)
     svc.advance_status(db, order, user, body.status)
     db.commit()
     return fresh(db, order_id)

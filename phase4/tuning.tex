@@ -1,12 +1,12 @@
 \subsection{索引結構 (Index Structures)}
 
-PostgreSQL 會自動替主鍵與 UNIQUE 建立 B-tree 索引，但\textbf{不會}自動替外鍵建立索引。依 4.4 節的操作頻率，下列查詢最常執行，建議加上索引：
+PostgreSQL 會自動替主鍵與 UNIQUE 建立 B-tree 索引，但\textbf{不會}自動替外鍵建立索引。依 4.4 節的操作頻率，下列查詢最常執行，需要加上索引。這些索引已寫入 \at{01_schema.sql} 最後的索引區段（索引名稱以 \at{idx_} 開頭），資料庫初始化時即建立：
 
 \begingroup\small
 \begin{xltabular}{\linewidth}{|>{\raggedright\arraybackslash}p{5.6cm}|>{\raggedright\arraybackslash}X|}
-\caption{建議的索引}\\
+\caption{建立的索引}\\
 \hline\rowcolor{headgray}\textbf{索引} & \textbf{用途}\\\hline\endhead
-\at{CREATE EXTENSION pg_trgm;} \at{CREATE INDEX ON product USING gin (name gin_trgm_ops, description gin_trgm_ops);} & 關鍵字搜尋（PMS-F-001）是讀取量最大的操作，\texttt{ILIKE '\%關鍵字\%'} 無法使用 B-tree，trigram GIN 索引可以避免掃描整張商品表\\\hline
+\at{CREATE EXTENSION pg_trgm;} \at{CREATE INDEX ON product USING gin (name gin_trgm_ops, description gin_trgm_ops);} & 關鍵字搜尋（PMS-F-001）是呼叫頻率最高的操作（每日 45,000 次），\texttt{ILIKE '\%關鍵字\%'} 無法使用 B-tree，trigram GIN 索引可以避免掃描整張商品表\\\hline
 \at{CREATE INDEX ON product (store_id) WHERE is_listed;} & 商店頁列出該店上架中的商品（STS-F-001）\\\hline
 \at{CREATE INDEX ON orders (user_id, order_time DESC);} & 顧客查詢自己的歷史訂單並依時間排序（OMS-F-005）\\\hline
 \at{CREATE INDEX ON orders (status, order_time);} & 工作人員依狀態與日期篩選訂單（OMS-F-006）\\\hline
@@ -19,7 +19,7 @@ PostgreSQL 會自動替主鍵與 UNIQUE 建立 B-tree 索引，但\textbf{不會
 \end{xltabular}
 \endgroup
 
-\textbf{實測：加索引前後的比較。}示範資料只有 15 項商品、13 筆訂單，看不出索引的差別，因此我們另外啟動一個測試用資料庫，以 \at{sql_bench/bench_data.sql} 產生\textbf{測試資料}：依 4.5 節估計的一年訂單量，產生 20,000 位顧客、109,500 筆訂單與約 33 萬筆訂單明細，並把商品數放大到 10 萬項，其中約 0.2\% 的商品名稱含有「貓抓板」。這些資料只用來量測效能，不是真實資料，也沒有放進正式的資料庫。測試的兩個查詢是讀取量最大的商品關鍵字搜尋，以及顧客查詢自己的歷史訂單（4.4 節）。為了讓執行計畫簡短，關鍵字搜尋只比對商品名稱，所以 trigram 索引也只建在 \at{name} 上。
+\textbf{實測：加索引前後的比較。}示範資料只有 15 項商品、13 筆訂單，看不出索引的差別，因此我們另外啟動一個測試用資料庫，以 \at{sql_bench/bench_data.sql} 產生\textbf{測試資料}：依 4.5 節估計的一年訂單量，產生 20,000 位顧客、109,500 筆訂單與約 33 萬筆訂單明細，並把商品數放大到 10 萬項，其中約 0.2\% 的商品名稱含有「貓抓板」。這些資料只用來量測效能，不是真實資料，也沒有放進正式的資料庫。測試的兩個查詢分別是呼叫頻率最高的商品關鍵字搜尋，以及最壞情況負擔名列前茅的顧客歷史訂單查詢（4.4 節）。為了讓執行計畫簡短，關鍵字搜尋只比對商品名稱，所以 trigram 索引也只建在 \at{name} 上。
 
 \resultimg{bench_before.png}{加索引前：兩個查詢都要循序掃描整張表（Seq Scan）}
 \resultimg{bench_index.png}{建立 trigram GIN 索引與 \at{(user_id, order_time DESC)} 索引}

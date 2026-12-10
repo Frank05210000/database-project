@@ -1,8 +1,8 @@
 系統有兩種使用方式：直接開啟線上版，或在本機以 Docker 安裝。
 
-\textbf{線上版。}系統已部署在 \texttt{https://fuwafuwa-eshop.vercel.app}，打開瀏覽器即可使用，示範帳號與下方相同。前端與 FastAPI 後端部署在 Vercel（後端以 Python serverless function 執行），資料庫使用 Neon 的 PostgreSQL（美國東部 us-east-1），同樣執行 Appendix 的四個 SQL 檔建立。線上版與本機版的程式和資料庫綱要相同。
+\textbf{線上版。}系統已部署在 \texttt{https://fuwafuwa-eshop.vercel.app}，打開瀏覽器即可使用，示範帳號與下方相同。前端與 FastAPI 後端部署在 Vercel（後端以 Python serverless function 執行），資料庫使用 Neon 的 PostgreSQL（美國東部 us-east-1），同樣執行 \at{phase4/sql/}（即 Appendix 所列）的四個 SQL 檔建立。線上版與本機版的程式和資料庫綱要相同。
 
-\textbf{本機安裝。}本機版由三個 Docker 容器組成：PostgreSQL 16 資料庫、FastAPI 後端（Python，JWT 登入、SQLAlchemy 存取資料庫）與 React + Vite 前端。資料庫第一次啟動時，會依檔名順序自動執行 \at{db/init/} 中的四個 SQL 檔（即 Appendix 的 SQL）。
+\textbf{本機安裝。}本機版由三個 Docker 容器組成：PostgreSQL 16 資料庫、FastAPI 後端（Python，JWT 登入、SQLAlchemy 存取資料庫）與 React + Vite 前端。資料庫第一次啟動時，會依檔名順序自動執行專案執行目錄 \at{db/init/} 中的四個 SQL 檔（對應繳交資料夾 \at{phase4/sql/}）。
 
 \textbf{安裝需求。}安裝 Docker Desktop 即可，不需要另外安裝 PostgreSQL、Python 或 Node.js。
 
