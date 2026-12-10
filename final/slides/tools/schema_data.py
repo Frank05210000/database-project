@@ -11,13 +11,33 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else \
-    ROOT / ".claude/worktrees/eshop-implementation-b6539e/db/init/01_schema.sql"
+    ROOT / "db" / "init" / "01_schema.sql"
 
 # Changes since the midterm (Phase 2) schema — see the header comment of 01_schema.sql
 REMOVED = {"orders": ["total"], "product_discount": ["discount_type", "start_date", "end_date"],
            "return_item": ["return_id"]}
 ADDED = {"return_request": ["refund_total"], "store_staff": ["user_id", "store_id"]}
-CHANGED = {"product_discount", "return_item", "orders", "return_request"}
+CHANGED = {"product_discount", "return_item", "orders", "return_request", "store_staff"}
+
+
+def split_items(body):
+    items, buf, depth = [], [], 0
+    for ch in body:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        if ch == "," and depth == 0:
+            item = "".join(buf).strip()
+            if item:
+                items.append(item)
+            buf = []
+        else:
+            buf.append(ch)
+    item = "".join(buf).strip()
+    if item:
+        items.append(item)
+    return items
 
 
 def parse(sql):
@@ -25,7 +45,8 @@ def parse(sql):
     tables = []
     for name, body in re.findall(r"CREATE TABLE (\w+) \((.*?)\n\);", sql, re.S):
         cols, pk, fks = [], set(), {}
-        for line in [l.strip().rstrip(",") for l in body.split("\n") if l.strip()]:
+        for line in split_items(body):
+            line = re.sub(r"\s+", " ", line).strip()
             up = line.upper()
             if up.startswith("PRIMARY KEY"):
                 pk |= {c.strip() for c in re.search(r"\((.*?)\)", line).group(1).split(",")}

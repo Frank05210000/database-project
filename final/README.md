@@ -1,6 +1,6 @@
-# 交接說明：期末報告、Demo 影片與簡報是怎麼做的
+# 交接說明：期末簡報與 Demo 影片是怎麼做的
 
-這份文件給接手的組員：說明期末的三樣繳交物（報告、影片、簡報）從哪裡來、改了內容要怎麼重新產生。
+這份文件給接手的組員：說明期末 Demo 的兩樣繳交物（簡報、影片）從哪裡來、改了內容要怎麼重新產生。
 整個 repo 的檔案索引見 [INDEX.md](../INDEX.md)，網站本身的架構與安裝見 [README.md](../README.md)。
 
 ## 一、先把環境準備好
@@ -8,14 +8,13 @@
 | 需要的東西 | 用途 | 安裝方式（macOS） |
 |---|---|---|
 | Docker Desktop | 跑 PostgreSQL、後端、前端 | 官網下載 |
-| tectonic | 編譯 LaTeX 報告（會自動下載需要的套件） | `brew install tectonic` |
-| 標楷體 DFKai-SB、Times New Roman、Menlo | 報告字型 | macOS 大多內建；缺標楷體時從 Office 或學校取得 |
+| tectonic | 把 ER、schema、FD 圖從 LaTeX 轉成簡報用的圖 | `brew install tectonic` |
 | Python 3 + `playwright`、`Pillow` | 錄影、截圖 | `pip install playwright pillow`（用本機 Google Chrome，不用另外下載瀏覽器） |
 | Google Chrome | Playwright 錄影用的瀏覽器 | 官網下載 |
 | ffmpeg | 剪輯影片 | `brew install ffmpeg` |
 | Noto Sans TC Medium | 影片字幕字型，放在 `~/Library/Fonts/NotoSansTC-Medium.ttf` | Google Fonts 下載 |
 
-啟動網站（報告截圖和影片都需要網站在跑）：
+啟動網站（簡報的查詢截圖和影片都需要網站在跑）：
 
 ```bash
 ./start.sh
@@ -30,57 +29,42 @@
 網址：前端 <http://localhost:5173>，後端 API 文件 <http://localhost:8001/docs>，PostgreSQL 在 `localhost:5433`（帳密 `fuwa` / `fuwa`）。
 示範帳號：`admin/admin123`、`staff/staff123`、`manager/staff123`、`alice/customer123`。
 
-## 二、期末報告（`final/report/`）
+## 二、期末簡報（`final/slides/`）
 
-成品：[final/report/Team13_Final_Report.pdf](report/Team13_Final_Report.pdf)
+成品：[export/FUWA_FUWA_Final.pdf](slides/export/FUWA_FUWA_Final.pdf)、[.pptx](slides/export/FUWA_FUWA_Final.pptx)，以及可直接用瀏覽器開的 [index.html](slides/index.html)（← → 換頁、F 全螢幕，第 12 頁內嵌 Demo 影片）。
 
 ### 怎麼來的
 
-- 用 LaTeX 寫，版面、字型、表格樣式和 Phase 1～4 的報告一樣（標楷體＋Times New Roman、`Section N` 置中標題、綠底資料表）。
-- 章節依課程 Final Report 的要求排列（見 [參考範例/requirements.md](../參考範例/requirements.md) 的 Final Report 段落）。
-- 內容大部分沿用 **Phase 4 報告**已修正的版本，只是重新編排成期末的章節順序；新寫的是：系統架構圖、生成式 AI 的使用、結論與未來工作、附錄。
+- 風格完全沿用**期中簡報**（[slides/index.html](../slides/index.html)）：同一份 `base.css`、條紋遮陽棚、吉祥物插圖；每頁一行英文＋中文的 kicker、一句中文主張＋英文副標、卡片重點、頁尾標資料來源與頁碼。
+- 頁面依課程 Final Demo 要求排列，共 13 頁（頁面與要求的對照見 [outline.md](slides/outline.md)）：
+  封面 → 期中以來改了什麼 → 修訂後的 user stories → 修訂後的系統架構 → 修訂後的 ER model → 修訂後的 schema → 函數相依與正規化 → 資料庫如何守規則 → 檢視表 V1/V2 → 複雜查詢 Q1–Q4 → 生成式 AI 的使用 → Demo 影片與 Live Demo → 結論與 Thank you
+- 頁面上的數字（16 張表、31 個 CHECK、21 個 FK、32 個 trigger、10 個索引、BCNF 分析）都是從 `db/init/*.sql` 和資料庫的系統表實際算出來的，內容以 Phase 4 報告為準。
+- 每頁講稿在 `notes.json`，匯出 PPTX 時會寫進備忘稿。
 
-### 檔案對照
+### 改內容後重新產生
 
-| 檔案 | 內容 |
-|---|---|
-| `report.tex` | 主檔：封面、目錄、Section 1～4（簡介、系統需求、概念設計、邏輯 schema）、參考文獻，並 `\input` 下面各檔 |
-| `sec_db_impl.tex` | 資料庫實作、商業規則與完整性限制 |
-| `sec_normalization.tex` | Section 5 函數相依與正規化（引用 `fd_before.tex`、`fd_after.tex` 的相依圖） |
-| `install.tex`、`gui.tex` | Section 6 系統使用手冊：安裝步驟、逐步操作截圖 |
-| `tuning.tex` | Section 7 資料庫調校（索引前後的 EXPLAIN ANALYZE） |
-| `queries.tex` | Section 8 檢視表 V1、V2 與查詢 Q1～Q4 |
-| `sec_ai.tex` | Section 9 生成式 AI 的使用 |
-| `sec_conclusion.tex` | Section 10 結論與未來工作 |
-| `sec_appendix.tex` | 附錄：壓縮檔結構、GitHub 與線上版網址 |
-| `dbshots.tex`、`freq_table.tex`、`size_table.tex` | 資料庫截圖、操作頻率表、資料量估計表 |
-| `make_appendix.sh` | 打包附錄壓縮檔 |
-
-圖片沒有複製進來，直接引用 `phase4/img/`、`phase4/ER圖/`、`phase4/schema圖/`（`report.tex` 裡的 `\graphicspath`）。
-
-### 改內容後重新編譯
+先 `./start.sh reset` 讓資料庫是乾淨的示範資料，再依需要執行：
 
 ```bash
-cd final/report && tectonic report.tex && cp report.pdf Team13_Final_Report.pdf
+python3 final/slides/tools/make_figs.py
 ```
-
-- **封面的「授課教師」還是「（待補）」**，改 `report.tex` 第 99 行的 `\newcommand{\instructor}{（待補）}`。
-- 要更新截圖：先 `./start.sh`，再跑 `phase4/tools/` 底下的腳本（`make_db_shots.sh` 資料庫截圖、`make_query_shots.sh` 查詢結果、`make_bench_shots.sh` 效能實測、`gui_shots.py` 網站畫面），各腳本開頭有用法。截圖會覆蓋 `phase4/img/`，報告重新編譯就會套用。
-- 改了 schema 後，正規化前後的函數相依圖由 `phase4/fd.py` 產生 `fd_before.tex`、`fd_after.tex`，資料量表由 `phase4/sizes.py` 產生；重新產生後要再複製一份到 `final/report/`。
-
-### 附錄壓縮檔
 
 ```bash
-bash final/report/make_appendix.sh
+python3 final/slides/tools/schema_data.py
 ```
 
-會產生 `final/report/Team13_Final_Appendix.zip`（約 32 MB，不進 git），結構依課程規定：
+```bash
+python3 final/slides/tools/query_shots.py --container project-db-1
+```
 
+```bash
+python3 final/slides/tools/export.py
 ```
-/doc        各階段報告 PDF、期末報告、期中與期末簡報（PDF／PPTX）
-/project    backend、fuwafuwa-shop（不含 node_modules）、db、docs、api、docker-compose.yml、start.sh 等
-README      複製自根目錄 README.md
-```
+
+依序是：ER、schema、FD 圖（從 `phase4/` 的 LaTeX 轉成圖片）；第 6 頁的資料表（讀 `db/init/01_schema.sql`）；第 9、10 頁的查詢結果截圖（在 `BEGIN … ROLLBACK` 裡執行，不改資料）；最後匯出 PNG、PDF、PPTX 到 `export/`。
+
+- PPTX 每頁是整張圖片，不能直接改字；要改內容請改 `index.html` 再匯出。
+- 頁面上紅色虛線框是**待補**：封面的指導老師與日期、第 11 頁「組員補充其他工具與心得」。
 
 ## 三、Demo 影片（`final/video/`）
 
@@ -134,29 +118,15 @@ cp final/video/out/FUWA_FUWA_Final_Demo.mp4 final/slides/video/
 
 場景腳本可用的所有 `d.*` 指令見 [video/README.md](video/README.md)。
 
-## 四、期末簡報（`final/slides/`）
-
-成品：[export/FUWA_FUWA_Final.pdf](slides/export/FUWA_FUWA_Final.pdf)、[.pptx](slides/export/FUWA_FUWA_Final.pptx)，以及可直接用瀏覽器開的 [index.html](slides/index.html)（內嵌 Demo 影片）。
-
-- 簡報本體是 HTML（`index.html` + `base.css`），每頁講稿在 `notes.json`，頁面與課程要求的對照在 `outline.md`。
-- 報告圖（ER、schema、函數相依）用 `tools/make_figs.py` 從 LaTeX 轉成圖片；查詢結果截圖用 `tools/query_shots.py`；schema 表格資料用 `tools/schema_data.py` 從 `01_schema.sql` 產生。
-- 改完後匯出 PNG、PDF、PPTX：
-
-```bash
-python3 final/slides/tools/export.py
-```
-
-## 五、AI 工具的分工（報告第 9 章有完整說明）
+## 四、AI 工具的分工
 
 - **Claude Code**：網站前後端、SQL 與 trigger、測試、各階段報告、簡報、影片腳本。
-- **Gemini（透過 Antigravity CLI）**：期末報告的整合與編譯、附錄打包腳本。
+- **Gemini（透過 Antigravity CLI）**：期末簡報的製作與匯出。
 - **Codex**：Phase 4 交叉檢查 trigger 與交易的漏洞。
 - 所有資料庫限制都由 `backend/tests/` 的 pytest 測試驗證（GitHub Actions 每次 push 自動執行）。AI 產出的內容由組員審查後才合併。
 
-## 六、繳交前檢查清單
+## 五、繳交前檢查清單
 
-- [ ] 報告封面補上授課教師
-- [ ] `tectonic report.tex` 編譯無錯，`Team13_Final_Report.pdf` 已更新
+- [ ] 簡報封面補上授課教師，重新匯出 PDF／PPTX
 - [ ] 影片在最新的網站與資料庫上重錄過，`final/slides/video/` 也換成新版
-- [ ] `bash final/report/make_appendix.sh` 重新打包附錄
 - [ ] GitHub Actions 的 CI 是綠燈
